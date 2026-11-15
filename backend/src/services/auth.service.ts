@@ -122,8 +122,13 @@ export class AuthService {
         throw new Error('Invalid refresh token');
       }
 
+      const user = await this.userRepo.findById(decoded.userId);
+      if (!user) {
+        throw new Error('Invalid refresh token');
+      }
+
       // Generate new tokens
-      const accessToken = generateAccessToken({ userId: decoded.userId, username: decoded.username || '' });
+      const accessToken = generateAccessToken({ userId: user.id, username: user.username });
       const refreshToken = generateRefreshToken({ userId: decoded.userId });
 
       // Save refresh token in Redis

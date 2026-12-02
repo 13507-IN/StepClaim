@@ -6,6 +6,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useUserStore } from '@/store/useUserStore';
 import { authService } from '@/services/auth.api';
+import { LocationPermissionPrompt } from '@/components/location/location-permission-prompt';
 
 const navigation = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -152,6 +153,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <div className="min-h-0 flex-1 overflow-y-auto pb-24 md:pb-0">
           {children}
         </div>
+
+        {/* Upfront Location Permission Prompt after sign-in */}
+        <LocationPermissionPrompt />
 
         <nav
           aria-label="Mobile dashboard navigation"

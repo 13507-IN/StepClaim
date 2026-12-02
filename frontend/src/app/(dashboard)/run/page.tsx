@@ -11,24 +11,22 @@ import { calculateDistance } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { useUserStore, calculateSteps, calculateCalories, calculateStepLength } from '@/store/useUserStore';
 import { BodyProfileModal } from '@/components/profile/body-profile-modal';
+import { LocationPermissionPrompt } from '@/components/location/location-permission-prompt';
 import { useSocket } from '@/hooks/useSocket';
 import { runService } from '@/services/run.api';
 import { authService } from '@/services/auth.api';
 
 type ActivityType = 'WALKING' | 'RUNNING' | 'CYCLING';
-type ActivityEstimate = ActivityType | 'STATIONARY' | 'VEHICLE' | 'UNKNOWN';
 
-const VEHICLE_SPEED_THRESHOLD_KMH = 45;
+const VEHICLE_SPEED_THRESHOLD_KMH = 50;
 const VEHICLE_ALERT_INTERVAL_MS = 10_000;
 const GPS_SAMPLE_MAX_AGE_MS = 5_000;
+const MAX_ACCEPTED_ACCURACY_METERS = 200;
 
-function estimateActivity(speedKmh: number | null): ActivityEstimate {
-  if (speedKmh === null || !Number.isFinite(speedKmh)) return 'UNKNOWN';
-  if (speedKmh >= VEHICLE_SPEED_THRESHOLD_KMH) return 'VEHICLE';
-  if (speedKmh >= 20) return 'CYCLING';
-  if (speedKmh >= 8) return 'RUNNING';
-  if (speedKmh >= 1) return 'WALKING';
-  return 'STATIONARY';
+function getMinDisplacementKm(accuracyMeters: number): number {
+  if (accuracyMeters <= 65) return 0.002; // 2m
+  if (accuracyMeters <= 120) return 0.005; // 5m
+  return 0.015; // 15m error margin for coarse urban/indoor-adjacent GPS fixes
 }
 
 export default function LiveRunPage() {
@@ -57,9 +55,9 @@ export default function LiveRunPage() {
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
 
   // Request GPS when component mounts
-  const { location, error, loading: gpsLoading, signalQuality } = useGPS(true);
+  const { location, error, loading: gpsLoading, signalQuality, permissionState, requestPermission } = useGPS(true);
   const estimatedSpeedKmh =
-    location && location.accuracy <= 100 ? location.speed : null;
+    location && location.accuracy <= 120 ? location.speed : null;
   const lat = location?.latitude;
   const lng = location?.longitude;
   const mapCenter: [number, number] = useMemo(
@@ -71,10 +69,10 @@ export default function LiveRunPage() {
   const lastLocationRef = useRef<[number, number] | null>(null);
   const latestSpeedSampleRef = useRef<{
     speedKmh: number | null;
+    reliableVehicleSignal: boolean;
     receivedAt: number;
   } | null>(null);
   const activityTypeRef = useRef(activityType);
-  const activityCandidateRef = useRef<{ type: ActivityType; count: number } | null>(null);
   const vehicleSinceRef = useRef<number | null>(null);
   const vehicleAlertCountRef = useRef(0);
   const autoStopTriggeredRef = useRef(false);
@@ -194,46 +192,31 @@ export default function LiveRunPage() {
   useEffect(() => {
     if (location) {
       const currentPos: [number, number] = [location.latitude, location.longitude];
-      // Mobile GPS Noise Filter: Accept coordinates up to 100 meters (standard smartphone GPS accuracy in cities)
-      if (location.accuracy > 100) {
+      // Mobile GPS Noise Filter: Accept coordinates up to 200m and scale displacement threshold with accuracy margin
+      if (location.accuracy > MAX_ACCEPTED_ACCURACY_METERS) {
         if (process.env.NODE_ENV === 'development') {
-          console.log(`[GPS] Dropped: accuracy ${location.accuracy.toFixed(0)}m > 100m threshold`);
+          console.log(`[GPS] Dropped: accuracy ${location.accuracy.toFixed(0)}m > ${MAX_ACCEPTED_ACCURACY_METERS}m threshold`);
         }
         latestSpeedSampleRef.current = null;
         return;
       }
 
+      const reliableVehicleSignal =
+        location.speedSource === 'device' &&
+        location.accuracy <= 50 &&
+        estimatedSpeedKmh !== null &&
+        estimatedSpeedKmh >= VEHICLE_SPEED_THRESHOLD_KMH;
+
       latestSpeedSampleRef.current = {
         speedKmh: estimatedSpeedKmh,
+        reliableVehicleSignal,
         receivedAt: Date.now(),
       };
 
-      const speedActivity = estimateActivity(estimatedSpeedKmh);
-      if (isRunning && !isPaused && activeRunId && (
-        speedActivity === 'WALKING' ||
-        speedActivity === 'RUNNING' ||
-        speedActivity === 'CYCLING'
-      )) {
-        const candidate = activityCandidateRef.current;
-        const count = candidate?.type === speedActivity ? candidate.count + 1 : 1;
-        activityCandidateRef.current = { type: speedActivity, count };
-        if (count >= 2 && activityTypeRef.current !== speedActivity) {
-          activityTypeRef.current = speedActivity;
-          setActivityType(speedActivity);
-          activityCandidateRef.current = null;
-        }
-      } else {
-        activityCandidateRef.current = null;
-      }
-
       if (isRunning && !isPaused && activeRunId) {
         if (autoStopTriggeredRef.current) return;
-        // Do not submit vehicle-speed fixes for territory capture or workout
-        // distance. The run remains active during the warning period.
-        if (
-          estimatedSpeedKmh !== null &&
-          estimatedSpeedKmh >= VEHICLE_SPEED_THRESHOLD_KMH
-        ) {
+        // Only pause trackpoint submission for high-confidence hardware vehicle speeds
+        if (reliableVehicleSignal) {
           lastLocationRef.current = currentPos;
           return;
         }
@@ -269,8 +252,8 @@ export default function LiveRunPage() {
             currentPos[0], currentPos[1]
           );
           
-          // Minimum displacement threshold (2 meters = 0.002 km) to filter static jitter
-          if (distDelta >= 0.002) {
+          const minDeltaKm = getMinDisplacementKm(location.accuracy);
+          if (distDelta >= minDeltaKm) {
             setRoutePath((prev) => [...prev, currentPos]);
             setDistance((prev) => prev + distDelta);
             lastLocationRef.current = currentPos;
@@ -290,6 +273,16 @@ export default function LiveRunPage() {
     try {
       setIsProcessing(true);
       setStartError(null);
+
+      // Ensure location permission is requested upfront if not yet granted
+      if (permissionState !== 'granted' && !location) {
+        const granted = await requestPermission();
+        if (!granted) {
+          setStartError('Location permission is required to track your route and steps. Please allow location access.');
+          return;
+        }
+      }
+
       const run = await runService.startRun();
       setActiveRunId(run.id);
       setIsRunning(true);
@@ -303,7 +296,6 @@ export default function LiveRunPage() {
       vehicleAlertCountRef.current = 0;
       autoStopTriggeredRef.current = false;
       stopInProgressRef.current = false;
-      activityCandidateRef.current = null;
       setVehicleWarningActive(false);
       setVehicleAlertCount(0);
       setStopError(null);
@@ -387,6 +379,7 @@ export default function LiveRunPage() {
       const now = Date.now();
       const isVehicleSpeed =
         sample !== null &&
+        sample.reliableVehicleSignal &&
         sample.speedKmh !== null &&
         sample.speedKmh >= VEHICLE_SPEED_THRESHOLD_KMH &&
         now - sample.receivedAt <= GPS_SAMPLE_MAX_AGE_MS;
@@ -453,14 +446,6 @@ export default function LiveRunPage() {
   const currentSpeed = estimatedSpeedKmh !== null
     ? estimatedSpeedKmh.toFixed(1)
     : (distance > 0 && durationSeconds > 0 ? ((distance / durationSeconds) * 3600).toFixed(1) : '0.0');
-  const activityEstimate = estimateActivity(estimatedSpeedKmh);
-  const activityEstimateLabel = activityEstimate === 'UNKNOWN'
-    ? 'Waiting for GPS'
-    : activityEstimate === 'STATIONARY'
-      ? 'Stationary / unclear'
-      : activityEstimate === 'VEHICLE'
-        ? 'Vehicle-like speed'
-        : activityEstimate.charAt(0) + activityEstimate.slice(1).toLowerCase();
 
   const getSignalBadgeColor = () => {
     switch (signalQuality) {
@@ -512,9 +497,16 @@ export default function LiveRunPage() {
         </button>
       </div>
 
-      {/* Warning & Alerts floating container */}
-      {(vehicleWarningActive || stopError || error) && (
+      {/* Warning, Permission & Alerts floating container */}
+      {(permissionState === 'prompt' || permissionState === 'denied' || vehicleWarningActive || stopError || error) && (
         <div className="absolute top-12 inset-x-4 z-[400] flex flex-col gap-1.5 pointer-events-none items-center">
+          {(permissionState === 'prompt' || permissionState === 'denied') && (
+            <LocationPermissionPrompt
+              inlineMode
+              permissionState={permissionState}
+              onRequestPermission={requestPermission}
+            />
+          )}
           {vehicleWarningActive && (
             <div
               role="alert"

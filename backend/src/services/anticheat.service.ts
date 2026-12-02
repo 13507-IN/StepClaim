@@ -6,6 +6,7 @@ export interface LocationInput {
   latitude: number;
   longitude: number;
   timestamp: Date;
+  accuracy?: number;
 }
 
 export class AntiCheatService {
@@ -13,7 +14,7 @@ export class AntiCheatService {
 
   /**
    * Validate user movement coordinates, detecting GPS spoofing, unrealistic speed,
-   * static noise, or teleport jumps.
+   * static noise, or teleport jumps while accounting for real-world GPS accuracy margins.
    */
   async validateMovement(
     userId: string,
@@ -41,38 +42,52 @@ export class AntiCheatService {
       return { isValid: false, reason: 'invalid_timestamp_order', distance, speed: 0 };
     }
 
-    // Ignore tiny static noise movements (< 5 meters) - return isValid=false with reason='jitter'
-    // This allows the GPS service to ignore it without flagging it as a cheat.
+    // Ignore tiny static noise movements (< 2 meters) without flagging as cheat
     if (distance < ANTI_CHEAT.MIN_MOVEMENT_THRESHOLD) {
       return { isValid: false, reason: 'jitter', distance, speed: 0 };
     }
 
-    const speed = distance / timeDiffSec; // meters per second
+    // Account for the combined GPS uncertainty radius of both fixes so normal
+    // satellite lock corrections (e.g., coarse cell fix snapping to GPS) aren't flagged.
+    const lastAcc = Number.isFinite(lastPoint.accuracy) ? (lastPoint.accuracy as number) : 35;
+    const currAcc = Number.isFinite(currentPoint.accuracy) ? (currentPoint.accuracy as number) : 35;
+    const errorMarginMeters = Math.min(250, (lastAcc + currAcc) * 0.75);
+    const effectiveDistance = Math.max(0, distance - errorMarginMeters);
 
-    // Teleport Check: > 500m in less than 10 seconds
-    if (distance >= ANTI_CHEAT.TELEPORT_DISTANCE && timeDiffSec < ANTI_CHEAT.TELEPORT_TIME_THRESHOLD) {
-      await this.logCheatAttempt(userId, `Teleported ${distance.toFixed(1)}m in ${timeDiffSec.toFixed(1)}s`, speed, distance);
-      return { isValid: false, reason: 'teleport', speed, distance };
-    }
+    const rawSpeed = distance / timeDiffSec;
+    const effectiveSpeed = effectiveDistance / timeDiffSec;
 
-    // Speed check based on activity type limits
-    const speedLimit = SPEED_LIMITS[activityType];
-    // For very short intervals (< 3 seconds) with small displacements (< 25 meters),
-    // normal smartphone GPS multipath drift can produce apparent instantaneous speed spikes.
-    // Tolerate these sub-second GPS jitter bursts up to 12.5 m/s (vehicle threshold).
-    const isJitterSpike = timeDiffSec < 3 && distance < 25 && speed <= 12.5;
-
-    if (speed > speedLimit && !isJitterSpike) {
+    // Teleport Check: > 1000m effective displacement in less than 5 seconds
+    if (
+      effectiveDistance >= ANTI_CHEAT.TELEPORT_DISTANCE &&
+      timeDiffSec < ANTI_CHEAT.TELEPORT_TIME_THRESHOLD
+    ) {
       await this.logCheatAttempt(
         userId,
-        `Speed limit exceeded for ${activityType}: ${speed.toFixed(1)} m/s (Limit: ${speedLimit} m/s)`,
-        speed,
+        `Teleported ${distance.toFixed(1)}m (net ${effectiveDistance.toFixed(1)}m) in ${timeDiffSec.toFixed(1)}s`,
+        effectiveSpeed,
         distance,
       );
-      return { isValid: false, reason: 'unrealistic_speed', speed, distance };
+      return { isValid: false, reason: 'teleport', speed: effectiveSpeed, distance };
     }
 
-    return { isValid: true, speed, distance };
+    // Speed check based on activity type limits using GPS-error-adjusted distance.
+    // Also allow brief GPS multipath / satellite-snap corrections (< 10s & < 250m)
+    // unless speed is clearly vehicle/spoof scale.
+    const speedLimit = SPEED_LIMITS[activityType];
+    const isShortGpsCorrection = timeDiffSec < 10 && distance < 250 && effectiveSpeed <= 25;
+
+    if (effectiveSpeed > speedLimit && !isShortGpsCorrection) {
+      await this.logCheatAttempt(
+        userId,
+        `Speed limit exceeded for ${activityType}: ${effectiveSpeed.toFixed(1)} m/s net / ${rawSpeed.toFixed(1)} m/s raw (Limit: ${speedLimit} m/s)`,
+        effectiveSpeed,
+        distance,
+      );
+      return { isValid: false, reason: 'unrealistic_speed', speed: effectiveSpeed, distance };
+    }
+
+    return { isValid: true, speed: Math.min(rawSpeed, speedLimit), distance };
   }
 
   /**

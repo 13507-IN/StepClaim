@@ -3,6 +3,7 @@ import { RunService } from './run.service.js';
 import { TerritoryService } from './territory.service.js';
 import { redis } from '../config/redis.js';
 import { RunRepository } from '../repositories/run.repository.js';
+import { ANTI_CHEAT } from '../config/constants.js';
 
 export class GpsService {
   private antiCheatService = new AntiCheatService();
@@ -50,14 +51,14 @@ export class GpsService {
     ) {
       return { processed: false, reason: 'invalid_coordinates' };
     }
-    // Allow standard mobile browser GPS accuracy (typical urban mobile GPS is 20-100m)
-    if (accuracy > 100) {
+    // Allow mobile GPS accuracy up to MAX_GPS_ACCURACY_METERS (200m); anti-cheat factors accuracy into error margins
+    if (accuracy > ANTI_CHEAT.MAX_GPS_ACCURACY_METERS) {
       return { processed: false, reason: 'poor_accuracy' };
     }
 
     // Keep anti-cheat history scoped to this run, not the user's previous activity.
     const redisKey = `active_location:${userId}:${runId}`;
-    let lastPoint: { latitude: number; longitude: number; timestamp: Date } | null = null;
+    let lastPoint: { latitude: number; longitude: number; timestamp: Date; accuracy?: number } | null = null;
     let acceptedPointCount = 0;
 
     try {
@@ -68,6 +69,7 @@ export class GpsService {
           latitude: parsed.latitude,
           longitude: parsed.longitude,
           timestamp: new Date(parsed.timestamp),
+          accuracy: typeof parsed.accuracy === 'number' ? parsed.accuracy : undefined,
         };
         acceptedPointCount = Number.isInteger(parsed.acceptedPointCount)
           ? parsed.acceptedPointCount
@@ -106,6 +108,7 @@ export class GpsService {
       latitude,
       longitude,
       timestamp: pointTimestamp,
+      accuracy,
     };
 
     // 2. Validate coordinates through Anti-Cheat Service
@@ -137,6 +140,7 @@ export class GpsService {
           latitude,
           longitude,
           timestamp: currentPoint.timestamp.toISOString(),
+          accuracy,
           acceptedPointCount,
         }),
         'EX',

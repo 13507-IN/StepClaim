@@ -21,11 +21,11 @@ export const XP_RATES = {
 
 // ─── Speed Limits ───────────────────────────────────────────────────────────
 
-/** Maximum allowed speed in meters per second by activity type (calibrated to tolerate GPS jitter) */
+/** Maximum allowed speed in meters per second by activity type (calibrated with GPS error margin) */
 export const SPEED_LIMITS = {
-  WALKING: 10,
-  RUNNING: 12.5,
-  CYCLING: 20,
+  WALKING: 12,
+  RUNNING: 15,
+  CYCLING: 25,
 } as const;
 
 // ─── Anti-Cheat Thresholds ──────────────────────────────────────────────────
@@ -34,10 +34,12 @@ export const SPEED_LIMITS = {
 export const ANTI_CHEAT = {
   /** Minimum movement in meters to register as real movement (allows walking pings) */
   MIN_MOVEMENT_THRESHOLD: 2,
-  /** Distance in meters that constitutes a teleport */
-  TELEPORT_DISTANCE: 500,
+  /** Maximum accepted GPS accuracy radius in meters (urban canyons & tree cover can reach 150-200m) */
+  MAX_GPS_ACCURACY_METERS: 200,
+  /** Effective distance (after subtracting GPS uncertainty) in meters that constitutes a teleport */
+  TELEPORT_DISTANCE: 1000,
   /** Time in seconds — if traveled TELEPORT_DISTANCE in less time, flag as cheat */
-  TELEPORT_TIME_THRESHOLD: 10,
+  TELEPORT_TIME_THRESHOLD: 5,
   /** Cooldown in seconds between territory captures */
   TERRITORY_CAPTURE_COOLDOWN: 30,
 } as const;

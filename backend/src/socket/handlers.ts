@@ -84,12 +84,6 @@ export function registerSocketHandlers(socket: Socket): void {
 
         if (!result.processed) {
           socket.emit('LOCATION_REJECTED', { reason: result.reason });
-          // If coordinates are flagged by Anti-Cheat, warn the client privately
-          if (result.reason === 'unrealistic_speed' || result.reason === 'teleport') {
-            socket.emit('CHEAT_WARNING', {
-              reason: `Infraction flagged: ${result.reason?.replace('_', ' ')}`,
-            });
-          }
           return;
         }
 

@@ -29,6 +29,7 @@ interface DynamicMapProps {
   capturedTerritories?: string[];
   trackColor?: string;
   accuracy?: number;
+  fitRouteBounds?: boolean;
 }
 
 export function DynamicMap({ 
@@ -39,6 +40,7 @@ export function DynamicMap({
   capturedTerritories = [],
   trackColor = '#FC4C02', // Strava signature orange
   accuracy = 25,
+  fitRouteBounds = false,
 }: DynamicMapProps) {
   // Fix Leaflet icons issue in Next.js
   useEffect(() => {
@@ -56,11 +58,21 @@ export function DynamicMap({
     })();
   }, []);
 
-  // Compute 1km split markers along routePath
+  // Compute kilometer split markers along routePath (scaled cleanly for ultra-long routes)
   const splits: { position: [number, number]; km: number }[] = [];
   if (routePath.length > 1) {
+    let totalRouteKm = 0;
+    for (let i = 1; i < routePath.length; i++) {
+      totalRouteKm += calculateDistance(
+        routePath[i - 1][0],
+        routePath[i - 1][1],
+        routePath[i][0],
+        routePath[i][1],
+      );
+    }
+    const milestoneStepKm = Math.max(1, Math.ceil(totalRouteKm / 12));
     let accumulatedDist = 0;
-    let nextMilestone = 1.0; // 1 km
+    let nextMilestone = milestoneStepKm;
     for (let i = 1; i < routePath.length; i++) {
       const prev = routePath[i - 1];
       const curr = routePath[i];
@@ -68,8 +80,10 @@ export function DynamicMap({
       accumulatedDist += dist;
 
       if (accumulatedDist >= nextMilestone) {
-        splits.push({ position: curr, km: Math.floor(nextMilestone) });
-        nextMilestone += 1.0;
+        splits.push({ position: curr, km: Math.round(accumulatedDist) });
+        while (nextMilestone <= accumulatedDist) {
+          nextMilestone += milestoneStepKm;
+        }
       }
     }
   }
@@ -100,7 +114,7 @@ export function DynamicMap({
         zoomControl={interactive}
         className="w-full h-full"
       >
-        <MapUpdater center={center} />
+        <MapUpdater center={center} fitBoundsPoints={fitRouteBounds ? routePath : undefined} />
         {/* Map Tile Layer - Free OpenStreetMap with Dark Theme filter or CARTO if API key configured */}
         <TileLayer
           url={tileUrl}
@@ -118,11 +132,11 @@ export function DynamicMap({
                 key={gridId}
                 positions={boundary} 
                 pathOptions={{ 
-                  color: 'var(--color-primary)', 
+                  color: '#2dd4bf', 
                   weight: 1.5, 
-                  fillColor: 'var(--color-primary)', 
-                  fillOpacity: 0.18,
-                  opacity: 0.6
+                  fillColor: '#2dd4bf', 
+                  fillOpacity: 0.28,
+                  opacity: 0.85
                 }}
               />
             );
@@ -183,11 +197,11 @@ export function DynamicMap({
           <CircleMarker 
             key={`split-${idx}`}
             center={split.position} 
-            radius={8} 
-            pathOptions={{ fillColor: '#000000', color: '#ffffff', weight: 2, fillOpacity: 0.9 }}
+            radius={6} 
+            pathOptions={{ fillColor: '#0a0d0f', color: '#ffffff', weight: 2, fillOpacity: 0.95 }}
           >
-            <Tooltip permanent direction="center" interactive={false}>
-              <span style={{ fontSize: '10px', fontWeight: 'bold', color: '#ffffff' }}>{split.km}k</span>
+            <Tooltip permanent direction="top" offset={[0, -6]} interactive={false} className="split-badge-tooltip">
+              <span>{split.km}k</span>
             </Tooltip>
           </CircleMarker>
         ))}

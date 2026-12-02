@@ -1,5 +1,6 @@
 import { RunRepository } from '../repositories/run.repository.js';
 import { GamificationService } from './gamification.service.js';
+import { TerritoryService } from './territory.service.js';
 import { XP_RATES } from '../config/constants.js';
 import { Run } from '@prisma/client';
 import { haversineDistance } from '../utils/haversine.js';
@@ -8,6 +9,7 @@ import { prisma } from '../config/database.js';
 export class RunService {
   private runRepo = new RunRepository();
   private gamificationService = new GamificationService();
+  private territoryService = new TerritoryService();
 
   /**
    * Start a tracking run.
@@ -45,7 +47,7 @@ export class RunService {
     runId: string,
     userId: string,
     activityType: 'WALKING' | 'RUNNING' | 'CYCLING',
-  ): Promise<{ run: Run; xpGained: number; leveledUp: boolean; previousLevel: number; newLevel: number; streakMilestone: boolean }> {
+  ): Promise<{ run: Run; xpGained: number; leveledUp: boolean; previousLevel: number; newLevel: number; streakMilestone: boolean; capturedTerritories: string[] }> {
     // The row lock serializes completion with trackpoint inserts. A GPS update
     // that acquired the lock first is included; one arriving later sees endTime.
     const finalization = await prisma.$transaction(async (tx) => {
@@ -91,9 +93,36 @@ export class RunService {
         data: { endTime, distance: distanceKm, duration, averageSpeed, xpGained },
       });
 
-      return { run: completedRun, distanceKm, xpGained };
+      return { run: completedRun, distanceKm, xpGained, locations: run.locations };
     });
-    const { run: completedRun, distanceKm, xpGained } = finalization;
+    const { run: completedRun, distanceKm, xpGained, locations } = finalization;
+
+    // Capture full route path cells + enclosed loop interior cells upon completion
+    let capturedTerritories: string[] = [];
+    if (locations.length >= 1) {
+      const cellsToClaim = new Set<string>();
+      cellsToClaim.add(
+        this.territoryService.getGridIdFromLatLng(locations[0].latitude, locations[0].longitude),
+      );
+      for (let i = 1; i < locations.length; i++) {
+        const segmentCells = this.territoryService.getPathCellsBetweenPoints(
+          locations[i - 1].latitude,
+          locations[i - 1].longitude,
+          locations[i].latitude,
+          locations[i].longitude,
+        );
+        for (const c of segmentCells) cellsToClaim.add(c);
+      }
+
+      const enclosedCells = this.territoryService.getEnclosedLoopCells(locations);
+      for (const c of enclosedCells) cellsToClaim.add(c);
+
+      const batchCapture = await this.territoryService.captureTerritoryBatch(
+        userId,
+        Array.from(cellsToClaim),
+      );
+      capturedTerritories = batchCapture.capturedGridIds;
+    }
 
     // Update user cumulative statistics in KM
     await prisma.user.update({
@@ -117,6 +146,7 @@ export class RunService {
       previousLevel: awardResult.previousLevel,
       newLevel: awardResult.newLevel,
       streakMilestone,
+      capturedTerritories,
     };
   }
 

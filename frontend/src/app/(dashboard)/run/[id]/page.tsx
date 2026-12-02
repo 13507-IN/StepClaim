@@ -190,6 +190,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           username={currentUser?.username} 
           capturedTerritories={capturedTerritories} 
           trackColor="#FC4C02"
+          fitRouteBounds={true}
         />
       </div>
 

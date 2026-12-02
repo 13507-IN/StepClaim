@@ -101,12 +101,19 @@ export default function LiveRunPage() {
   useEffect(() => {
     if (!socket) return;
 
-    const handleTerritoryCaptured = (data: { gridId: string; ownerId: string; username: string }) => {
+    const handleTerritoryCaptured = (data: { gridId?: string; gridIds?: string[]; ownerId: string; username: string }) => {
+      const incoming = data.gridIds && data.gridIds.length > 0 ? data.gridIds : data.gridId ? [data.gridId] : [];
+      if (incoming.length === 0) return;
       setCapturedTerritories((prev) => {
-        if (!prev.includes(data.gridId)) {
-          return [...prev, data.gridId];
+        const merged = new Set(prev);
+        let changed = false;
+        for (const id of incoming) {
+          if (!merged.has(id)) {
+            merged.add(id);
+            changed = true;
+          }
         }
-        return prev;
+        return changed ? Array.from(merged) : prev;
       });
     };
 
@@ -176,10 +183,14 @@ export default function LiveRunPage() {
         } else {
           runService.sendLocation(locationPayload)
             .then((data: any) => {
-              if (data?.captureResult?.captured && data.captureResult.gridId) {
-                setCapturedTerritories((prev) =>
-                  prev.includes(data.captureResult.gridId) ? prev : [...prev, data.captureResult.gridId]
-                );
+              const incoming: string[] =
+                data?.captureResult?.gridIds && data.captureResult.gridIds.length > 0
+                  ? data.captureResult.gridIds
+                  : data?.captureResult?.captured && data.captureResult.gridId
+                    ? [data.captureResult.gridId]
+                    : [];
+              if (incoming.length > 0) {
+                setCapturedTerritories((prev) => Array.from(new Set([...prev, ...incoming])));
               }
             })
             .catch(console.error);

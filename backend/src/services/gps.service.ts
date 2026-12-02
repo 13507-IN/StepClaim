@@ -145,9 +145,25 @@ export class GpsService {
       // Redis warning ignored to guarantee core trackpoint logging succeeds
     }
 
-    // Check territory capture coordinates
-    const captureResult = acceptedPointCount >= 2
-      ? await this.territoryService.captureTerritory(userId, latitude, longitude)
+    // Capture every H3 cell along the movement path (and the starting cell)
+    const cellsToCapture = lastPoint
+      ? this.territoryService.getPathCellsBetweenPoints(
+          lastPoint.latitude,
+          lastPoint.longitude,
+          latitude,
+          longitude,
+        )
+      : [this.territoryService.getGridIdFromLatLng(latitude, longitude)];
+
+    const batchCap = await this.territoryService.captureTerritoryBatch(userId, cellsToCapture);
+    const captureResult = batchCap.captured
+      ? {
+          captured: true,
+          gridId: batchCap.capturedGridIds[0],
+          gridIds: batchCap.capturedGridIds,
+          status: batchCap.status,
+          xpGained: batchCap.xpGained,
+        }
       : undefined;
 
     return {

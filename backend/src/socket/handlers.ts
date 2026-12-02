@@ -135,6 +135,7 @@ export function registerSocketHandlers(socket: Socket): void {
           // Broadcast capture updates globally to make the game feel active
           io?.emit('TERRITORY_CAPTURED', {
             gridId: cap.gridId,
+            gridIds: cap.gridIds ?? (cap.gridId ? [cap.gridId] : []),
             ownerId: userId,
             username: username,
             status: cap.status, // 'claimed' or 'recaptured'

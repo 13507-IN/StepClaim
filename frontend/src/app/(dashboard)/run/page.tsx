@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Play, Square, Pause, Gauge, Timer, Flame, Navigation, Footprints, Settings2 } from 'lucide-react';
+import { Play, Square, Pause, Gauge, Timer, Flame, Navigation, Footprints, Settings2, Volume2, VolumeX } from 'lucide-react';
 import { useGPS } from '@/hooks/useGPS';
 import { calculateDistance } from '@/lib/utils';
 
@@ -12,6 +12,13 @@ import { useRouter } from 'next/navigation';
 import { useUserStore, calculateSteps, calculateCalories, calculateStepLength } from '@/store/useUserStore';
 import { BodyProfileModal } from '@/components/profile/body-profile-modal';
 import { LocationPermissionPrompt } from '@/components/location/location-permission-prompt';
+import {
+  unlockWorkoutAlerts,
+  startBackgroundKeepAlive,
+  stopBackgroundKeepAlive,
+  updateMediaSessionSummary,
+  announceWorkoutMilestone,
+} from '@/lib/workoutAlerts';
 import { useSocket } from '@/hooks/useSocket';
 import { runService } from '@/services/run.api';
 import { authService } from '@/services/auth.api';
@@ -40,6 +47,8 @@ export default function LiveRunPage() {
 
   const [capturedTerritories, setCapturedTerritories] = useState<string[]>([]);
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [milestoneBanner, setMilestoneBanner] = useState<string | null>(null);
 
   // Request GPS when component mounts
   const { location, error, loading: gpsLoading, signalQuality, permissionState, requestPermission } = useGPS(true);
@@ -55,23 +64,112 @@ export default function LiveRunPage() {
   const lastLocationRef = useRef<[number, number] | null>(null);
   const activityTypeRef = useRef(activityType);
   const stopInProgressRef = useRef(false);
+  const runStartEpochRef = useRef<number | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
+  const pausedDurationMsRef = useRef<number>(0);
+  const lastAnnouncedKmRef = useRef<number>(0);
+  const lastAnnouncedHourRef = useRef<number>(0);
+  const milestoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     activityTypeRef.current = activityType;
   }, [activityType]);
 
-  // Active Timer Tick Effect
+  // Timestamp-based Active Timer Effect (survives browser throttling/sleep & recovers on unlock)
   useEffect(() => {
-    let timer: NodeJS.Timeout | null = null;
-    if (isRunning && !isPaused) {
-      timer = setInterval(() => {
-        setDurationSeconds((prev) => prev + 1);
-      }, 1000);
-    }
+    if (!isRunning || isPaused) return;
+
+    const syncDuration = () => {
+      if (runStartEpochRef.current === null) return;
+      const elapsed = Math.max(
+        0,
+        Math.floor((Date.now() - runStartEpochRef.current - pausedDurationMsRef.current) / 1000),
+      );
+      setDurationSeconds(elapsed);
+    };
+
+    syncDuration();
+    const timer = setInterval(syncDuration, 1000);
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncDuration();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
     return () => {
-      if (timer) clearInterval(timer);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisChange);
     };
   }, [isRunning, isPaused]);
+
+  // Keep MediaSession & low-level audio alive while active, and stop cleanly on pause/end
+  useEffect(() => {
+    if (isRunning && !isPaused) {
+      startBackgroundKeepAlive();
+    } else {
+      stopBackgroundKeepAlive();
+    }
+    return () => {
+      stopBackgroundKeepAlive();
+    };
+  }, [isRunning, isPaused]);
+
+  // Update lock-screen / media notification metrics
+  useEffect(() => {
+    if (!isRunning || isPaused) return;
+    const stepsNow = calculateSteps(distance, user?.height || 175, activityType);
+    updateMediaSessionSummary(distance, stepsNow);
+  }, [isRunning, isPaused, distance, user?.height, activityType]);
+
+  // Trigger vibration + spoken voice alerts every 1 km and every 1 hour
+  useEffect(() => {
+    if (!isRunning || isPaused || !activeRunId) return;
+
+    const userHeight = user?.height || 175;
+    const stepsNow = calculateSteps(distance, userHeight, activityTypeRef.current);
+
+    const showBanner = (text: string) => {
+      setMilestoneBanner(text);
+      if (milestoneTimerRef.current) clearTimeout(milestoneTimerRef.current);
+      milestoneTimerRef.current = setTimeout(() => setMilestoneBanner(null), 6500);
+    };
+
+    const formatSpokenTime = (secs: number) => {
+      const hrs = Math.floor(secs / 3600);
+      const mins = Math.floor((secs % 3600) / 60);
+      const remSecs = secs % 60;
+      const parts: string[] = [];
+      if (hrs > 0) parts.push(`${hrs} hour${hrs > 1 ? 's' : ''}`);
+      if (mins > 0) parts.push(`${mins} minute${mins > 1 ? 's' : ''}`);
+      if (hrs === 0 && remSecs > 0) parts.push(`${remSecs} seconds`);
+      return parts.join(' ') || 'less than a minute';
+    };
+
+    const completedKm = Math.floor(distance);
+    if (completedKm > lastAnnouncedKmRef.current) {
+      lastAnnouncedKmRef.current = completedKm;
+      const spokenText = `${completedKm} kilometer${completedKm > 1 ? 's' : ''} completed. Time: ${formatSpokenTime(durationSeconds)}. Total steps: ${stepsNow.toLocaleString('en-US')}.`;
+      announceWorkoutMilestone({
+        title: `StepClaim: ${completedKm} km Completed`,
+        spokenText,
+        voiceEnabled,
+      });
+      showBanner(`${completedKm} km milestone reached • ${stepsNow.toLocaleString('en-US')} steps`);
+    }
+
+    const completedHours = Math.floor(durationSeconds / 3600);
+    if (completedHours > lastAnnouncedHourRef.current) {
+      lastAnnouncedHourRef.current = completedHours;
+      const spokenText = `${completedHours} hour${completedHours > 1 ? 's' : ''} completed. Distance covered: ${distance.toFixed(2)} kilometers. Total steps: ${stepsNow.toLocaleString('en-US')}.`;
+      announceWorkoutMilestone({
+        title: `StepClaim: ${completedHours} Hour Milestone`,
+        spokenText,
+        voiceEnabled,
+      });
+      showBanner(`${completedHours} hr milestone reached • ${distance.toFixed(2)} km covered`);
+    }
+  }, [distance, durationSeconds, isRunning, isPaused, activeRunId, voiceEnabled, user?.height]);
 
   // Fetch previously captured territories once authenticated token is ready
   useEffect(() => {
@@ -224,6 +322,9 @@ export default function LiveRunPage() {
       setIsProcessing(true);
       setStartError(null);
 
+      // Unlock audio, TTS voice, and notification permissions inside direct tap gesture
+      unlockWorkoutAlerts();
+
       // Ensure location permission is requested upfront if not yet granted
       if (permissionState !== 'granted' && !location) {
         const granted = await requestPermission();
@@ -235,6 +336,12 @@ export default function LiveRunPage() {
 
       const run = await runService.startRun();
       setActiveRunId(run.id);
+      runStartEpochRef.current = Date.now();
+      pauseStartedAtRef.current = null;
+      pausedDurationMsRef.current = 0;
+      lastAnnouncedKmRef.current = 0;
+      lastAnnouncedHourRef.current = 0;
+      setMilestoneBanner(null);
       setIsRunning(true);
       setIsPaused(false);
       setDistance(0);
@@ -257,7 +364,16 @@ export default function LiveRunPage() {
   };
 
   const handlePauseToggle = () => {
-    setIsPaused((prev) => !prev);
+    setIsPaused((prev) => {
+      const nextPaused = !prev;
+      if (nextPaused) {
+        pauseStartedAtRef.current = Date.now();
+      } else if (pauseStartedAtRef.current !== null) {
+        pausedDurationMsRef.current += Date.now() - pauseStartedAtRef.current;
+        pauseStartedAtRef.current = null;
+      }
+      return nextPaused;
+    });
   };
 
   const handleStopRun = useCallback(async () => {
@@ -363,20 +479,36 @@ export default function LiveRunPage() {
           )}
         </div>
 
-        {/* Body Profile / Stride pill */}
-        <button
-          onClick={() => setIsBodyModalOpen(true)}
-          className="pointer-events-auto flex items-center gap-1.5 text-[11px] font-semibold bg-black/80 hover:bg-black/95 text-gray-200 border border-white/15 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg transition-colors cursor-pointer"
-          title="Click to customize height & weight for stride calibration"
-        >
-          <Footprints className="w-3.5 h-3.5 text-amber-400" />
-          <span>{Math.round(strideLengthMeters * 100)}cm stride</span>
-          <Settings2 className="w-3 h-3 text-gray-400 ml-0.5" />
-        </button>
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          {/* Voice & Vibration Milestone Alerts toggle */}
+          <button
+            onClick={() => setVoiceEnabled((prev) => !prev)}
+            className={`flex items-center gap-1 text-[11px] font-semibold border backdrop-blur-md px-2 py-1 rounded-full shadow-lg transition-colors cursor-pointer ${
+              voiceEnabled
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                : 'bg-black/80 text-gray-400 border-white/15'
+            }`}
+            title={voiceEnabled ? '1 km / 1 hr Voice & Vibration Alerts On' : 'Voice Alerts Muted (Vibration still active)'}
+            aria-label={voiceEnabled ? 'Mute voice alerts' : 'Enable voice alerts'}
+          >
+            {voiceEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+
+          {/* Body Profile / Stride pill */}
+          <button
+            onClick={() => setIsBodyModalOpen(true)}
+            className="flex items-center gap-1.5 text-[11px] font-semibold bg-black/80 hover:bg-black/95 text-gray-200 border border-white/15 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg transition-colors cursor-pointer"
+            title="Click to customize height & weight for stride calibration"
+          >
+            <Footprints className="w-3.5 h-3.5 text-amber-400" />
+            <span>{Math.round(strideLengthMeters * 100)}cm</span>
+            <Settings2 className="w-3 h-3 text-gray-400 ml-0.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Warning, Permission & Alerts floating container */}
-      {(permissionState === 'prompt' || permissionState === 'denied' || stopError || error) && (
+      {/* Warning, Permission, Milestone & Alerts floating container */}
+      {(permissionState === 'prompt' || permissionState === 'denied' || milestoneBanner || stopError || error) && (
         <div className="absolute top-12 inset-x-4 z-[400] flex flex-col gap-1.5 pointer-events-none items-center">
           {(permissionState === 'prompt' || permissionState === 'denied') && (
             <LocationPermissionPrompt
@@ -384,6 +516,14 @@ export default function LiveRunPage() {
               permissionState={permissionState}
               onRequestPermission={requestPermission}
             />
+          )}
+          {milestoneBanner && (
+            <div
+              role="status"
+              className="pointer-events-auto max-w-sm w-full rounded-xl border border-emerald-400/50 bg-emerald-950/95 px-3 py-2 text-xs font-bold text-emerald-100 shadow-2xl backdrop-blur text-center"
+            >
+              {milestoneBanner}
+            </div>
           )}
           {stopError && (
             <div role="alert" className="pointer-events-auto max-w-sm w-full rounded-xl border border-red-500/40 bg-black/90 px-3 py-2 text-xs text-red-300 backdrop-blur">

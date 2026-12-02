@@ -17,16 +17,18 @@ let refreshPromise: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
+    const storedRefreshToken = useUserStore.getState().refreshToken;
     refreshPromise = axios
-      .post<{ success: boolean; data?: { accessToken: string } }>(
+      .post<{ success: boolean; data?: { accessToken: string; refreshToken?: string } }>(
         `${baseURL}/auth/refresh`,
-        {},
+        storedRefreshToken ? { refreshToken: storedRefreshToken } : {},
         { withCredentials: true }
       )
       .then((res) => {
         const newToken = res.data?.data?.accessToken ?? null;
+        const newRefreshToken = res.data?.data?.refreshToken;
         if (newToken) {
-          useUserStore.getState().setToken(newToken);
+          useUserStore.getState().setToken(newToken, newRefreshToken);
         }
         return newToken;
       })

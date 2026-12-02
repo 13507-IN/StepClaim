@@ -2,15 +2,29 @@
 
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { User as UserIcon, Mail, Shield, Trophy, Footprints, Ruler, Weight, Sparkles } from 'lucide-react';
+import { User as UserIcon, Mail, Shield, Trophy, Footprints, Ruler, Weight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useRouter } from 'next/navigation';
 import { useUserStore, calculateStepLength } from '@/store/useUserStore';
+import { authService } from '@/services/auth.api';
 import { BodyProfileModal } from '@/components/profile/body-profile-modal';
 
 export default function ProfilePage() {
+  const router = useRouter();
   const user = useUserStore((state) => state.user);
   const clearAuth = useUserStore((state) => state.clearAuth);
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
+
+  const handleLogout = async () => {
+    try {
+      await authService.logout();
+    } catch {
+      // Ignore network errors on logout
+    } finally {
+      clearAuth();
+      router.push('/login');
+    }
+  };
 
   if (!user) {
     return <div className="p-6 text-center">Loading profile...</div>;
@@ -45,7 +59,7 @@ export default function ProfilePage() {
                 Calibrate Stride
               </Button>
               <Button 
-                onClick={clearAuth}
+                onClick={handleLogout}
                 className="w-full text-red-400 hover:text-red-300 hover:bg-red-500/20 transition-all font-semibold" 
                 variant="ghost"
               >

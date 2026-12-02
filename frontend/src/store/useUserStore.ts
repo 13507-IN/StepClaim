@@ -48,9 +48,12 @@ export function calculateCalories(distanceKm: number, weightKg: number = 70, act
 interface UserState {
   user: User | null;
   token: string | null;
-  setAuth: (user: User, token: string) => void;
+  refreshToken: string | null;
+  _hasHydrated: boolean;
+  setHasHydrated: (hydrated: boolean) => void;
+  setAuth: (user: User, token: string, refreshToken?: string | null) => void;
   setUser: (user: User) => void;
-  setToken: (token: string) => void;
+  setToken: (token: string, refreshToken?: string | null) => void;
   updateBodyProfile: (height: number, weight: number) => void;
   clearAuth: () => void;
   isAuthenticated: boolean;
@@ -61,32 +64,54 @@ export const useUserStore = create<UserState>()(
     (set) => ({
       user: null,
       token: null,
+      refreshToken: null,
+      _hasHydrated: false,
       isAuthenticated: false,
-      setAuth: (user, token) => set({ user, token, isAuthenticated: true }),
+      setHasHydrated: (hydrated) => set({ _hasHydrated: hydrated }),
+      setAuth: (user, token, refreshToken) =>
+        set((state) => ({
+          user,
+          token,
+          refreshToken: refreshToken !== undefined ? refreshToken : state.refreshToken,
+          isAuthenticated: true,
+        })),
       setUser: (user) => set({ user }),
-      setToken: (token) => set((state) => ({ token, isAuthenticated: Boolean(state.user && token) })),
+      setToken: (token, refreshToken) =>
+        set((state) => ({
+          token,
+          refreshToken: refreshToken !== undefined ? refreshToken : state.refreshToken,
+          isAuthenticated: Boolean(state.user && token),
+        })),
       updateBodyProfile: (height, weight) =>
         set((state) => ({
           user: state.user ? { ...state.user, height, weight } : null,
         })),
-      clearAuth: () => set({ user: null, token: null, isAuthenticated: false }),
+      clearAuth: () => set({ user: null, token: null, refreshToken: null, isAuthenticated: false }),
     }),
     {
       name: 'stepclaim-user-storage',
-      version: 1,
-      // Keep profile display data persistent, but never place bearer tokens in
-      // localStorage. The HttpOnly refresh cookie restores the session on load.
-      partialize: (state) => ({ user: state.user } as UserState),
+      version: 2,
+      // Persist session tokens alongside HttpOnly cookies so page refreshes work
+      // seamlessly across cross-origin Vercel/Render deployments even when
+      // third-party cookies are blocked by mobile browsers.
+      partialize: (state) => ({
+        user: state.user,
+        token: state.token,
+        refreshToken: state.refreshToken,
+        isAuthenticated: state.isAuthenticated,
+      }) as UserState,
       migrate: (persistedState) => {
         const persisted = persistedState as Partial<UserState> | undefined;
-        return { user: persisted?.user ?? null } as UserState;
+        return {
+          user: persisted?.user ?? null,
+          token: persisted?.token ?? null,
+          refreshToken: persisted?.refreshToken ?? null,
+          isAuthenticated: Boolean(persisted?.user && persisted?.token),
+        } as UserState;
       },
-      merge: (persistedState, currentState) => ({
-        ...currentState,
-        user: (persistedState as Partial<UserState> | undefined)?.user ?? null,
-        token: null,
-        isAuthenticated: false,
-      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
     }
   )
 );

@@ -41,7 +41,7 @@ export default function RegisterPage() {
     try {
       const response = await authService.register(data);
       if (response.success && response.data) {
-        setAuth(response.data.user, response.data.accessToken);
+        setAuth(response.data.user, response.data.accessToken, response.data.refreshToken);
         // Prompt for height and weight immediately after account creation
         setStep('profile');
       } else {

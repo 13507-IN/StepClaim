@@ -71,6 +71,7 @@ export class AuthController {
         successResponse({
           user: this.sanitizeUser(result.user),
           accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
         }, 'User registered successfully'),
       );
     } catch (error: any) {
@@ -93,6 +94,7 @@ export class AuthController {
         successResponse({
           user: this.sanitizeUser(result.user),
           accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
         }, 'Logged in successfully'),
       );
     } catch (error: any) {
@@ -122,6 +124,7 @@ export class AuthController {
       reply.status(200).send(
         successResponse({
           accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
         }, 'Token refreshed successfully'),
       );
     } catch (error: any) {
@@ -139,7 +142,7 @@ export class AuthController {
         await this.authService.logout(userId);
       } else {
         const cookies = request.cookies as Record<string, string> | undefined;
-        const refreshToken = cookies?.refreshToken;
+        const refreshToken = cookies?.refreshToken || (request.body as any)?.refreshToken;
         if (refreshToken) {
           await this.authService.logoutWithRefreshToken(refreshToken);
         }

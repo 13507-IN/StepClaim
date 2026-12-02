@@ -19,35 +19,45 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const token = useUserStore((state) => state.token);
+  const refreshToken = useUserStore((state) => state.refreshToken);
+  const hasHydrated = useUserStore((state) => state._hasHydrated);
+  const setHasHydrated = useUserStore((state) => state.setHasHydrated);
   const setAuth = useUserStore((state) => state.setAuth);
   const setToken = useUserStore((state) => state.setToken);
   const clearAuth = useUserStore((state) => state.clearAuth);
   const [sessionReady, setSessionReady] = useState(false);
 
   useEffect(() => {
+    if (!hasHydrated && useUserStore.persist?.hasHydrated?.()) {
+      setHasHydrated(true);
+    }
+  }, [hasHydrated, setHasHydrated]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
     let cancelled = false;
 
     async function restoreSession() {
       if (token) {
-        setSessionReady(true);
+        if (!cancelled) setSessionReady(true);
         return;
       }
 
       try {
-        const refresh = await authService.refresh();
+        const refresh = await authService.refresh(refreshToken);
         const accessToken = refresh.data?.accessToken;
         if (!refresh.success || !accessToken) {
           throw new Error('Session could not be refreshed');
         }
-        // Store the refreshed access token BEFORE calling getMe() so the
+        // Store the refreshed tokens BEFORE calling getMe() so the
         // Authorization header is attached even if third-party cookies are blocked.
-        setToken(accessToken);
+        setToken(accessToken, refresh.data?.refreshToken);
         const currentUser = await authService.getMe();
         if (!currentUser.success || !currentUser.data?.user) {
           throw new Error('User session could not be restored');
         }
         if (!cancelled) {
-          setAuth(currentUser.data.user, accessToken);
+          setAuth(currentUser.data.user, accessToken, refresh.data?.refreshToken);
         }
       } catch {
         if (!cancelled) {
@@ -63,7 +73,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token, setAuth, setToken, clearAuth, router]);
+  }, [hasHydrated, token, refreshToken, setAuth, setToken, clearAuth, router]);
 
   const handleLogout = async () => {
     try {

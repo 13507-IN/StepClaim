@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { apiClient } from '../lib/apiClient';
-import { User } from '../store/useUserStore';
+import { User, useUserStore } from '../store/useUserStore';
 
 export interface ApiErrorResponse {
   error?: string;
@@ -31,6 +31,7 @@ export interface AuthResponse {
   message?: string;
   data?: {
     accessToken: string;
+    refreshToken?: string;
     user: User;
   };
 }
@@ -40,6 +41,7 @@ export interface RefreshResponse {
   message?: string;
   data?: {
     accessToken: string;
+    refreshToken?: string;
   };
 }
 
@@ -59,12 +61,17 @@ export const authService = {
     return response.data;
   },
 
-  refresh: async (): Promise<RefreshResponse> => {
-    const response = await apiClient.post<RefreshResponse>('/auth/refresh');
+  refresh: async (refreshToken?: string | null): Promise<RefreshResponse> => {
+    const tokenToSend = refreshToken ?? useUserStore.getState().refreshToken;
+    const response = await apiClient.post<RefreshResponse>(
+      '/auth/refresh',
+      tokenToSend ? { refreshToken: tokenToSend } : {},
+    );
     return response.data;
   },
 
   logout: async (): Promise<void> => {
-    await apiClient.post('/auth/logout');
+    const refreshToken = useUserStore.getState().refreshToken;
+    await apiClient.post('/auth/logout', refreshToken ? { refreshToken } : {});
   },
 };

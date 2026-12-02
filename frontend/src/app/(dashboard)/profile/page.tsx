@@ -98,7 +98,7 @@ export default function ProfilePage() {
                 </div>
                 <div className="bg-white/5 p-3 rounded-xl border border-white/5 flex flex-col items-center">
                   <span className="text-[10px] uppercase font-semibold text-gray-400">1 km Walking</span>
-                  <span className="text-base font-bold text-white mt-0.5">~{stepsPerKm.toLocaleString()}</span>
+                  <span className="text-base font-bold text-white mt-0.5">~{stepsPerKm.toLocaleString('en-US')}</span>
                 </div>
               </div>
             </CardContent>

@@ -446,7 +446,7 @@ export default function LiveRunPage() {
                 <Footprints className="w-3.5 h-3.5 text-amber-400" /> Footsteps
               </span>
               <span className="text-2xl md:text-3xl font-black tracking-tight text-white mt-0.5 font-mono">
-                {liveSteps.toLocaleString()}
+                {liveSteps.toLocaleString('en-US')}
               </span>
               <span className="text-[9px] text-gray-400">
                 ~{Math.round(strideLengthMeters * 100)}cm stride

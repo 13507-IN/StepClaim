@@ -70,7 +70,7 @@ export default function SettingsPage() {
               </div>
               <div className="flex flex-col items-center">
                 <span className="text-[10px] font-semibold text-gray-400 uppercase">1 km Walking</span>
-                <span className="text-lg font-black text-white mt-0.5">~{stepsPerKm.toLocaleString()}</span>
+                <span className="text-lg font-black text-white mt-0.5">~{stepsPerKm.toLocaleString('en-US')}</span>
                 <span className="text-[9px] text-gray-400">steps</span>
               </div>
             </div>

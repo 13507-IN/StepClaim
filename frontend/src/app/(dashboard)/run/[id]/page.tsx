@@ -162,12 +162,12 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
             <span>•</span>
             <span className="flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" />
-              {startDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+              {startDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
             </span>
             <span>•</span>
             <span className="flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
-              {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {startDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
             </span>
           </div>
           <h1 className="text-3xl font-black text-white tracking-tight">{activityTitle}</h1>
@@ -205,7 +205,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                 <Footprints className="h-4 w-4 text-amber-400" />
               </CardHeader>
               <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{runSteps.toLocaleString()}</div>
+                <div className="text-xl md:text-2xl font-black text-white">{runSteps.toLocaleString('en-US')}</div>
               </CardContent>
             </Card>
 

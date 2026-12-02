@@ -144,7 +144,7 @@ export function BodyProfileModal({
             </div>
             <div className="flex flex-col items-center">
               <span className="text-[10px] uppercase font-semibold text-gray-400">1 km Walking</span>
-              <span className="text-sm font-bold text-[var(--color-primary)] mt-0.5">~{stepsPerKm.toLocaleString()}</span>
+              <span className="text-sm font-bold text-[var(--color-primary)] mt-0.5">~{stepsPerKm.toLocaleString('en-US')}</span>
               <span className="text-[10px] text-gray-400">estimated steps</span>
             </div>
           </div>

@@ -64,12 +64,12 @@ export default function DashboardOverview() {
     const daysDifference = Math.round((date.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
     
     if (daysDifference === 0) {
-      return `Today, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `Today, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
     }
     if (daysDifference === -1) {
-      return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `Yesterday, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
     }
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
 
   return (
@@ -109,7 +109,7 @@ export default function DashboardOverview() {
           </CardHeader>
           <CardContent>
             <div className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight text-white font-mono">
-              {calculateSteps(user.totalDistance || 0, user.height || 175).toLocaleString()}
+              {calculateSteps(user.totalDistance || 0, user.height || 175).toLocaleString('en-US')}
             </div>
             <p className="mt-1 sm:mt-2 text-[10px] sm:text-xs text-[#949494]">Calculated from stride</p>
           </CardContent>

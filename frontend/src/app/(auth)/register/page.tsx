@@ -202,7 +202,7 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <p className="text-[10px] uppercase font-semibold text-gray-400">1 km Walking</p>
-                  <p className="text-base font-black text-[var(--color-primary)] mt-0.5">~{stepsPerKm.toLocaleString()}</p>
+                  <p className="text-base font-black text-[var(--color-primary)] mt-0.5">~{stepsPerKm.toLocaleString('en-US')}</p>
                   <p className="text-[10px] text-gray-400">steps</p>
                 </div>
               </div>

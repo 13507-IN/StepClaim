@@ -32,73 +32,100 @@ export function useGPS(active: boolean = true) {
   useEffect(() => {
     if (!active || !geolocationAvailable) return;
 
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        const accuracy = position.coords.accuracy;
+    const handlePosition = (position: GeolocationPosition) => {
+      const accuracy = position.coords.accuracy;
 
-        // Signal Quality assessment (calibrated for real-world smartphone GPS)
-        let quality: SignalQuality = 'POOR';
-        if (accuracy <= 15) quality = 'EXCELLENT';
-        else if (accuracy <= 30) quality = 'GOOD';
-        else if (accuracy <= 100) quality = 'FAIR';
-        setSignalQuality(quality);
+      // Signal Quality assessment (calibrated for real-world smartphone GPS)
+      let quality: SignalQuality = 'POOR';
+      if (accuracy <= 15) quality = 'EXCELLENT';
+      else if (accuracy <= 30) quality = 'GOOD';
+      else if (accuracy <= 100) quality = 'FAIR';
+      setSignalQuality(quality);
 
-        // Convert speed m/s to km/h when provided by the device.
-        const rawSpeed = position.coords.speed;
-        let speedKmH =
-          rawSpeed !== null && Number.isFinite(rawSpeed) && rawSpeed >= 0
-            ? rawSpeed * 3.6
-            : null;
+      // Convert speed m/s to km/h when provided by the device.
+      const rawSpeed = position.coords.speed;
+      let speedKmH =
+        rawSpeed !== null && Number.isFinite(rawSpeed) && rawSpeed >= 0
+          ? rawSpeed * 3.6
+          : null;
 
-        if (accuracy > 100) {
-          previousAccuratePositionRef.current = null;
-        } else {
-          const previous = previousAccuratePositionRef.current;
-          const elapsedSeconds = previous
-            ? (position.timestamp - previous.timestamp) / 1000
-            : 0;
-          if (
-            speedKmH === null &&
-            previous &&
-            accuracy <= 65 &&
-            previous.accuracy <= 65 &&
-            elapsedSeconds >= 2 &&
-            elapsedSeconds <= 12
-          ) {
-            const distanceKm = calculateDistance(
-              previous.latitude,
-              previous.longitude,
-              position.coords.latitude,
-              position.coords.longitude,
-            );
-            // Avoid turning small GPS jitter into extreme apparent speeds.
-            const minimumReliableDistanceKm =
-              (accuracy + previous.accuracy) / 1500;
-            if (distanceKm >= minimumReliableDistanceKm) {
-              const estimatedSpeed = (distanceKm / elapsedSeconds) * 3600;
-              speedKmH = Number.isFinite(estimatedSpeed) ? estimatedSpeed : null;
-            }
+      if (accuracy > 100) {
+        previousAccuratePositionRef.current = null;
+      } else {
+        const previous = previousAccuratePositionRef.current;
+        const elapsedSeconds = previous
+          ? (position.timestamp - previous.timestamp) / 1000
+          : 0;
+        if (
+          speedKmH === null &&
+          previous &&
+          accuracy <= 65 &&
+          previous.accuracy <= 65 &&
+          elapsedSeconds >= 2 &&
+          elapsedSeconds <= 12
+        ) {
+          const distanceKm = calculateDistance(
+            previous.latitude,
+            previous.longitude,
+            position.coords.latitude,
+            position.coords.longitude,
+          );
+          // Avoid turning small GPS jitter into extreme apparent speeds.
+          const minimumReliableDistanceKm =
+            (accuracy + previous.accuracy) / 1500;
+          if (distanceKm >= minimumReliableDistanceKm) {
+            const estimatedSpeed = (distanceKm / elapsedSeconds) * 3600;
+            speedKmH = Number.isFinite(estimatedSpeed) ? estimatedSpeed : null;
           }
-
-          previousAccuratePositionRef.current = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy,
-            timestamp: position.timestamp,
-          };
         }
 
-        // Save location
-        setLocation({
+        previousAccuratePositionRef.current = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-          accuracy: accuracy,
-          speed: speedKmH,
+          accuracy,
           timestamp: position.timestamp,
-        });
+        };
+      }
 
-        setError(null);
+      // Save location
+      setLocation({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: accuracy,
+        speed: speedKmH,
+        timestamp: position.timestamp,
+      });
+
+      setError(null);
+    };
+
+    // Immediately request a quick initial fix so the map centers fast,
+    // falling back to coarse network location only if no fix exists yet.
+    navigator.geolocation.getCurrentPosition(
+      handlePosition,
+      () => {
+        navigator.geolocation.getCurrentPosition(
+          (coarsePos) => {
+            setLocation((prev) => prev ?? {
+              latitude: coarsePos.coords.latitude,
+              longitude: coarsePos.coords.longitude,
+              accuracy: coarsePos.coords.accuracy,
+              speed:
+                coarsePos.coords.speed !== null && Number.isFinite(coarsePos.coords.speed) && coarsePos.coords.speed >= 0
+                  ? coarsePos.coords.speed * 3.6
+                  : null,
+              timestamp: coarsePos.timestamp,
+            });
+          },
+          () => {},
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+        );
       },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
+    );
+
+    const watchId = navigator.geolocation.watchPosition(
+      handlePosition,
       (err) => {
         switch (err.code) {
           case err.PERMISSION_DENIED:
@@ -130,15 +157,7 @@ export function useGPS(active: boolean = true) {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            setLocation({
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude,
-              accuracy: pos.coords.accuracy,
-              speed: pos.coords.speed ? pos.coords.speed * 3.6 : null,
-              timestamp: pos.timestamp,
-            });
-          },
+          handlePosition,
           () => {},
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
         );

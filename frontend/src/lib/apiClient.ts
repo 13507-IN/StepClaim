@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
 import { useUserStore } from '../store/useUserStore';
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
@@ -12,6 +12,32 @@ export const apiClient = axios.create({
   },
 });
 
+// Single-flight refresh promise so concurrent 401s only trigger one /auth/refresh call
+let refreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post<{ success: boolean; data?: { accessToken: string } }>(
+        `${baseURL}/auth/refresh`,
+        {},
+        { withCredentials: true }
+      )
+      .then((res) => {
+        const newToken = res.data?.data?.accessToken ?? null;
+        if (newToken) {
+          useUserStore.getState().setToken(newToken);
+        }
+        return newToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
 // Request interceptor to attach JWT token
 apiClient.interceptors.request.use((config) => {
   const token = useUserStore.getState().token;
@@ -21,15 +47,37 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor to handle errors (e.g. 401 Unauthorized)
+// Response interceptor to silently refresh expired access tokens on 401 and retry once
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Clear token and user data if unauthorized
+  async (error) => {
+    const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
+    const requestUrl = originalRequest?.url ?? '';
+    const isAuthEndpoint =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/refresh');
+
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint
+    ) {
+      originalRequest._retry = true;
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        originalRequest.headers = {
+          ...originalRequest.headers,
+          Authorization: `Bearer ${newToken}`,
+        };
+        return apiClient.request(originalRequest);
+      }
       useUserStore.getState().clearAuth();
-      // Optionally redirect to login, but handle mostly in UI layer
+    } else if (error.response?.status === 401 && isAuthEndpoint && requestUrl.includes('/auth/refresh')) {
+      useUserStore.getState().clearAuth();
     }
+
     return Promise.reject(error);
   }
 );

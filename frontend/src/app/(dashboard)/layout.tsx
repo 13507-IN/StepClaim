@@ -19,6 +19,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const token = useUserStore((state) => state.token);
   const setAuth = useUserStore((state) => state.setAuth);
+  const setToken = useUserStore((state) => state.setToken);
   const clearAuth = useUserStore((state) => state.clearAuth);
   const [sessionReady, setSessionReady] = useState(false);
 
@@ -37,14 +38,21 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         if (!refresh.success || !accessToken) {
           throw new Error('Session could not be refreshed');
         }
+        // Store the refreshed access token BEFORE calling getMe() so the
+        // Authorization header is attached even if third-party cookies are blocked.
+        setToken(accessToken);
         const currentUser = await authService.getMe();
         if (!currentUser.success || !currentUser.data?.user) {
           throw new Error('User session could not be restored');
         }
-        setAuth(currentUser.data.user, accessToken);
+        if (!cancelled) {
+          setAuth(currentUser.data.user, accessToken);
+        }
       } catch {
-        clearAuth();
-        router.replace('/login');
+        if (!cancelled) {
+          clearAuth();
+          router.replace('/login');
+        }
       } finally {
         if (!cancelled) setSessionReady(true);
       }
@@ -54,7 +62,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token, setAuth, clearAuth, router]);
+  }, [token, setAuth, setToken, clearAuth, router]);
 
   const handleLogout = async () => {
     try {

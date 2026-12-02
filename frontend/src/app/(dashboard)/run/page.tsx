@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,7 @@ function estimateActivity(speedKmh: number | null): ActivityEstimate {
 export default function LiveRunPage() {
   const router = useRouter();
   const user = useUserStore((state) => state.user);
+  const token = useUserStore((state) => state.token);
   const setUser = useUserStore((state) => state.setUser);
   
   const { socket, isConnected } = useSocket();
@@ -59,9 +60,12 @@ export default function LiveRunPage() {
   const { location, error, loading: gpsLoading, signalQuality } = useGPS(true);
   const estimatedSpeedKmh =
     location && location.accuracy <= 100 ? location.speed : null;
-  const mapCenter: [number, number] = location
-    ? [location.latitude, location.longitude]
-    : [28.6139, 77.2090]; // New Delhi fallback
+  const lat = location?.latitude;
+  const lng = location?.longitude;
+  const mapCenter: [number, number] = useMemo(
+    () => (lat !== undefined && lng !== undefined ? [lat, lng] : [28.6139, 77.2090]),
+    [lat, lng],
+  );
   
   // Ref to hold the last processed location to calculate distance deltas
   const lastLocationRef = useRef<[number, number] | null>(null);
@@ -94,21 +98,31 @@ export default function LiveRunPage() {
     };
   }, [isRunning, isPaused]);
 
-  // Fetch previously captured territories on load
+  // Fetch previously captured territories once authenticated token is ready
   useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+
     async function loadTerritories() {
       try {
         const { territoryService } = await import('@/services/territory.api');
         const territories = await territoryService.getMyTerritories();
-        setCapturedTerritories(territories.map(t => t.gridId));
+        if (!cancelled) {
+          setCapturedTerritories(territories.map(t => t.gridId));
+        }
       } catch (err) {
-        console.error('Failed to load territories:', err);
+        if (!cancelled) {
+          console.error('Failed to load territories:', err);
+        }
       }
     }
-    loadTerritories();
-  }, []);
+    void loadTerritories();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
-  // Listen for real-time territory captures over Socket.io
+  // Listen for real-time territory captures and rejection feedback over Socket.io
   useEffect(() => {
     if (!socket) return;
 
@@ -121,9 +135,25 @@ export default function LiveRunPage() {
       });
     };
 
+    const handleLocationRejected = (data: { reason?: string }) => {
+      if (data?.reason && data.reason !== 'jitter') {
+        console.warn('[GPS] Backend rejected trackpoint:', data.reason);
+      }
+    };
+
+    const handleCheatWarning = (data: { reason?: string }) => {
+      if (data?.reason) {
+        setStopError(data.reason);
+      }
+    };
+
     socket.on('TERRITORY_CAPTURED', handleTerritoryCaptured);
+    socket.on('LOCATION_REJECTED', handleLocationRejected);
+    socket.on('CHEAT_WARNING', handleCheatWarning);
     return () => {
       socket.off('TERRITORY_CAPTURED', handleTerritoryCaptured);
+      socket.off('LOCATION_REJECTED', handleLocationRejected);
+      socket.off('CHEAT_WARNING', handleCheatWarning);
     };
   }, [socket]);
 
@@ -458,7 +488,7 @@ export default function LiveRunPage() {
             </span>
           ) : (
             <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-lg ${getSignalBadgeColor()}`}>
-              GPS {signalQuality}
+              GPS {signalQuality}{location ? ` (±${Math.round(location.accuracy)}m)` : ''}
             </span>
           )}
 

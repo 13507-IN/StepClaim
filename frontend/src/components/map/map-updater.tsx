@@ -1,14 +1,34 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 
 export function MapUpdater({ center }: { center: [number, number] }) {
   const map = useMap();
+  const lastCenterRef = useRef<[number, number] | null>(null);
+  const lat = center[0];
+  const lng = center[1];
 
   useEffect(() => {
-    map.flyTo(center, map.getZoom(), { animate: true, duration: 1 });
-  }, [center, map]);
+    const prev = lastCenterRef.current;
+    if (prev && prev[0] === lat && prev[1] === lng) {
+      return;
+    }
+
+    // Use flyTo only on initial acquisition or large jumps (> ~1km), panTo for live walking updates
+    const isLargeJump =
+      !prev ||
+      Math.abs(prev[0] - lat) > 0.01 ||
+      Math.abs(prev[1] - lng) > 0.01;
+
+    lastCenterRef.current = [lat, lng];
+
+    if (isLargeJump) {
+      map.flyTo([lat, lng], map.getZoom(), { animate: true, duration: 0.8 });
+    } else {
+      map.panTo([lat, lng], { animate: true, duration: 0.5 });
+    }
+  }, [lat, lng, map]);
 
   return null;
 }

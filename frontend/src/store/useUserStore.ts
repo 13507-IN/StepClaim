@@ -50,6 +50,7 @@ interface UserState {
   token: string | null;
   setAuth: (user: User, token: string) => void;
   setUser: (user: User) => void;
+  setToken: (token: string) => void;
   updateBodyProfile: (height: number, weight: number) => void;
   clearAuth: () => void;
   isAuthenticated: boolean;
@@ -63,6 +64,7 @@ export const useUserStore = create<UserState>()(
       isAuthenticated: false,
       setAuth: (user, token) => set({ user, token, isAuthenticated: true }),
       setUser: (user) => set({ user }),
+      setToken: (token) => set((state) => ({ token, isAuthenticated: Boolean(state.user && token) })),
       updateBodyProfile: (height, weight) =>
         set((state) => ({
           user: state.user ? { ...state.user, height, weight } : null,

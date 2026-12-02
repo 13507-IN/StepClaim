@@ -1351,8 +1351,9 @@ a {
   width: auto;
   max-width: 100%;
   object-fit: contain;
-  border-radius: 36px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
 }
 
 .floating-badge {

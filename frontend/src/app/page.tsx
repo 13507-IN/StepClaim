@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { ArrowDown, ArrowRight, Footprints, Hexagon, Route, Sparkles, Compass, Flame } from 'lucide-react';
-import { TerritoryShader } from '@/components/landing/territory-shader';
 import { InteractiveFlowField } from '@/components/landing/interactive-flow-field';
 
 const demoStages = [
@@ -85,7 +84,7 @@ export default function LandingPage() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.7, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
           >
-            {/* ThreeUI-inspired Interactive Flow Field Particle System */}
+            {/* Interactive Flow Field Particle System */}
             <InteractiveFlowField />
             
             {/* Real Smartphone Mockup showing StepClaim in Hand */}
@@ -96,14 +95,6 @@ export default function LandingPage() {
                 alt="Person holding smartphone tracking outdoor route and conquered territories live with StepClaim" 
                 className="hero-phone-img"
               />
-              <div className="floating-badge badge-top">
-                <span className="pulse-dot" />
-                <span>GPS Live Track • 3.42 km</span>
-              </div>
-              <div className="floating-badge badge-bottom">
-                <Hexagon className="w-3.5 h-3.5 text-[#38bdf8]" />
-                <span>4 Territories Claimed</span>
-              </div>
             </div>
           </motion.div>
 

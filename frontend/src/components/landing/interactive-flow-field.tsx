@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ThreeUI-inspired Flow Field with Particle Trails & Hexagonal Territory Nodes
@@ -102,7 +102,6 @@ interface Particle {
 
 export function InteractiveFlowField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [activePreset, setActivePreset] = useState<'gps' | 'territory'>('gps');
   const mouseRef = useRef({ x: -1000, y: -1000, active: false });
 
   useEffect(() => {
@@ -171,7 +170,7 @@ export function InteractiveFlowField() {
       ctx.fillRect(0, 0, width, height);
 
       // Noise field scaling
-      const noiseScale = activePreset === 'gps' ? 0.0025 : 0.0045;
+      const noiseScale = 0.0025;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -252,39 +251,14 @@ export function InteractiveFlowField() {
       canvas.removeEventListener('touchmove', onPointerMove);
       canvas.removeEventListener('touchend', onPointerLeave);
     };
-  }, [activePreset]);
+  }, []);
 
   return (
     <div className="absolute inset-0 w-full h-full pointer-events-auto overflow-hidden">
       <canvas 
         ref={canvasRef} 
-        className="w-full h-full block cursor-crosshair opacity-85"
+        className="w-full h-full block cursor-crosshair opacity-75"
       />
-      {/* Control pill inspired by ThreeUI demo controls */}
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 p-1 bg-[#131824]/85 backdrop-blur-md border border-white/10 rounded-full text-xs font-mono text-gray-300 shadow-lg">
-        <button
-          type="button"
-          onClick={() => setActivePreset('gps')}
-          className={`px-3 py-1 rounded-full transition-all duration-200 ${
-            activePreset === 'gps'
-              ? 'bg-[#38bdf8] text-[#0a0d14] font-semibold shadow-sm'
-              : 'hover:text-white'
-          }`}
-        >
-          GPS Stream
-        </button>
-        <button
-          type="button"
-          onClick={() => setActivePreset('territory')}
-          className={`px-3 py-1 rounded-full transition-all duration-200 ${
-            activePreset === 'territory'
-              ? 'bg-[#fc4c02] text-white font-semibold shadow-sm'
-              : 'hover:text-white'
-          }`}
-        >
-          Vortex
-        </button>
-      </div>
     </div>
   );
 }

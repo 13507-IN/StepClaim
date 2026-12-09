@@ -55,6 +55,7 @@ export default function LandingPage() {
         </Link>
         <nav aria-label="Main navigation" className="landing-nav">
           <Link href="#how-it-works">How it works</Link>
+          <Link href="/demo">Live demo</Link>
           <Link href="/login">Log in</Link>
           <Link href="/register" className="landing-nav-cta">Create account <ArrowRight aria-hidden="true" /></Link>
         </nav>

@@ -38,18 +38,22 @@ export function registerSocketHandlers(socket: Socket): void {
 
   socket.on(
     'LOCATION_UPDATED',
-    async (payload: {
-      latitude: number;
-      longitude: number;
-      speed: number;
-      accuracy: number;
-      activityType: 'WALKING' | 'RUNNING' | 'CYCLING';
-      runId: string;
-    }) => {
+    async (
+      payload: {
+        latitude: number;
+        longitude: number;
+        speed: number;
+        accuracy: number;
+        activityType: 'WALKING' | 'RUNNING' | 'CYCLING';
+        runId: string;
+      },
+      ack?: (response: { ok: boolean; reason?: string }) => void,
+    ) => {
       try {
         const parsed = locationUpdateSchema.safeParse(payload);
         if (!parsed.success) {
           socket.emit('LOCATION_REJECTED', { reason: 'invalid_payload' });
+          ack?.({ ok: false, reason: 'invalid_payload' });
           return;
         }
         const { latitude, longitude, speed, accuracy, activityType, runId } = parsed.data;
@@ -68,7 +72,10 @@ export function registerSocketHandlers(socket: Socket): void {
           const previousUpdateAt = lastLocationUpdateByUserId.get(userId) ?? 0;
           updateAllowed = now - previousUpdateAt >= 750;
         }
-        if (!updateAllowed) return;
+        if (!updateAllowed) {
+          ack?.({ ok: true });
+          return;
+        }
         lastLocationUpdateByUserId.set(userId, now);
 
         // Process location through GPS service (coordinates filter + speed limit validation)
@@ -84,8 +91,11 @@ export function registerSocketHandlers(socket: Socket): void {
 
         if (!result.processed) {
           socket.emit('LOCATION_REJECTED', { reason: result.reason });
+          ack?.({ ok: result.reason === 'jitter', reason: result.reason });
           return;
         }
+
+        ack?.({ ok: true });
 
         // Spatial H3 Room Management: Partition users into Resolution 6 parent rooms (~36km²)
         const currentCell = latLngToCell(latitude, longitude, 9);

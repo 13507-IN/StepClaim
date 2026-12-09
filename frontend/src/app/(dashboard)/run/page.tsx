@@ -51,7 +51,7 @@ export default function LiveRunPage() {
   const [milestoneBanner, setMilestoneBanner] = useState<string | null>(null);
 
   // Request GPS when component mounts
-  const { location, error, loading: gpsLoading, signalQuality, permissionState, requestPermission } = useGPS(true);
+  const { location, error, loading: gpsLoading, signalQuality, permissionState, requestPermission, fixCount } = useGPS(true);
   const estimatedSpeedKmh = location ? location.speed : null;
   const lat = location?.latitude;
   const lng = location?.longitude;
@@ -275,23 +275,35 @@ export default function LiveRunPage() {
         runId: activeRunId,
       };
 
+      const sendViaRest = () => {
+        runService.sendLocation(locationPayload)
+          .then((data: any) => {
+            const incoming: string[] =
+              data?.captureResult?.gridIds && data.captureResult.gridIds.length > 0
+                ? data.captureResult.gridIds
+                : data?.captureResult?.captured && data.captureResult.gridId
+                  ? [data.captureResult.gridId]
+                  : [];
+            if (incoming.length > 0) {
+              setCapturedTerritories((prev) => Array.from(new Set([...prev, ...incoming])));
+            }
+          })
+          .catch(console.error);
+      };
+
       const sendUpdate = () => {
         if (socket && isConnected) {
-          socket.emit('LOCATION_UPDATED', locationPayload);
-        } else {
-          runService.sendLocation(locationPayload)
-            .then((data: any) => {
-              const incoming: string[] =
-                data?.captureResult?.gridIds && data.captureResult.gridIds.length > 0
-                  ? data.captureResult.gridIds
-                  : data?.captureResult?.captured && data.captureResult.gridId
-                    ? [data.captureResult.gridId]
-                    : [];
-              if (incoming.length > 0) {
-                setCapturedTerritories((prev) => Array.from(new Set([...prev, ...incoming])));
+          socket.timeout(4000).emit(
+            'LOCATION_UPDATED',
+            locationPayload,
+            (err: unknown, ack?: { ok?: boolean }) => {
+              if (err || !ack?.ok) {
+                sendViaRest();
               }
-            })
-            .catch(console.error);
+            },
+          );
+        } else {
+          sendViaRest();
         }
       };
 
@@ -325,13 +337,16 @@ export default function LiveRunPage() {
       // Unlock audio, TTS voice, and notification permissions inside direct tap gesture
       unlockWorkoutAlerts();
 
-      // Ensure location permission is requested upfront if not yet granted
-      if (permissionState !== 'granted' && !location) {
+      // Always verify / wake GPS directly inside the Start Workout tap gesture
+      if (permissionState !== 'granted') {
         const granted = await requestPermission();
         if (!granted) {
           setStartError('Location permission is required to track your route and steps. Please allow location access.');
           return;
         }
+      } else {
+        // Re-anchor & wake hardware GPS watcher in parallel with starting the run
+        void requestPermission();
       }
 
       const run = await runService.startRun();
@@ -462,13 +477,22 @@ export default function LiveRunPage() {
       <div className="absolute top-3 left-14 right-3 z-[400] flex items-center justify-between pointer-events-none gap-2">
         <div className="flex items-center gap-1.5 pointer-events-auto">
           {gpsLoading ? (
-            <span className="text-[11px] font-semibold text-[var(--color-primary)] animate-pulse border border-[var(--color-primary)]/40 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg">
+            <button
+              type="button"
+              onClick={() => void requestPermission()}
+              className="text-[11px] font-semibold text-[var(--color-primary)] animate-pulse border border-[var(--color-primary)]/40 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg cursor-pointer"
+            >
               Acquiring GPS…
-            </span>
+            </button>
           ) : (
-            <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-lg ${getSignalBadgeColor()}`}>
-              GPS {signalQuality}{location ? ` (±${Math.round(location.accuracy)}m)` : ''}
-            </span>
+            <button
+              type="button"
+              onClick={() => void requestPermission()}
+              title="Tap to refresh GPS lock"
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-lg cursor-pointer ${getSignalBadgeColor()}`}
+            >
+              GPS {signalQuality}{location ? ` (±${Math.round(location.accuracy)}m • #${fixCount})` : ''}
+            </button>
           )}
 
           {isConnected && (

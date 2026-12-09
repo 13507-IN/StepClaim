@@ -21,6 +21,17 @@ export function useGPS(active: boolean = true) {
   const [signalQuality, setSignalQuality] = useState<SignalQuality>('POOR');
   const [permissionState, setPermissionState] = useState<LocationPermissionState>('unknown');
   const [watchGeneration, setWatchGeneration] = useState(0);
+  const [lastFixAt, setLastFixAt] = useState<number | null>(null);
+  const [fixCount, setFixCount] = useState(0);
+
+  const lastFixAtRef = useRef<number>(0);
+  const lastWatchFixAtRef = useRef<number>(0);
+  const watchStartedAtRef = useRef<number>(0);
+  const lastWatchRestartAtRef = useRef<number>(0);
+  const lastHighAccFixAtRef = useRef<number>(0);
+  const pollInFlightRef = useRef<boolean>(false);
+  const permissionStateRef = useRef<LocationPermissionState>('unknown');
+
   const previousAccuratePositionRef = useRef<{
     latitude: number;
     longitude: number;
@@ -32,6 +43,10 @@ export function useGPS(active: boolean = true) {
     () => 'geolocation' in navigator,
     () => true,
   );
+
+  useEffect(() => {
+    permissionStateRef.current = permissionState;
+  }, [permissionState]);
 
   // Query browser geolocation permission status upfront so UI can prompt before starting
   useEffect(() => {
@@ -62,8 +77,14 @@ export function useGPS(active: boolean = true) {
           };
         })
         .catch(() => {
-          // Safari/older browsers may not support querying 'geolocation'
+          // Safari/older browsers/WebViews may reject querying 'geolocation';
+          // treat as 'prompt' so UI shows the interactive Allow Location prompt.
+          if (!cancelled) {
+            setPermissionState((prev) => (prev === 'unknown' ? 'prompt' : prev));
+          }
         });
+    } else {
+      setPermissionState('prompt');
     }
 
     return () => {
@@ -74,9 +95,26 @@ export function useGPS(active: boolean = true) {
     };
   }, [geolocationAvailable]);
 
-  const handlePosition = useCallback((position: GeolocationPosition) => {
+  const applyPosition = useCallback((position: GeolocationPosition, isWatch: boolean, isCoarseFallback: boolean) => {
     const accuracy = position.coords.accuracy;
+    const now = Date.now();
+
+    // Never let a delayed coarse fallback overwrite a recent precise GPS lock
+    if (isCoarseFallback && accuracy > 120 && now - lastHighAccFixAtRef.current < 10_000) {
+      return;
+    }
+
+    if (accuracy <= 100) {
+      lastHighAccFixAtRef.current = now;
+    }
+    lastFixAtRef.current = now;
+    if (isWatch) {
+      lastWatchFixAtRef.current = now;
+    }
+
     setPermissionState('granted');
+    setLastFixAt(now);
+    setFixCount((c) => c + 1);
 
     // Signal Quality assessment (calibrated for real-world smartphone GPS)
     let quality: SignalQuality = 'POOR';
@@ -147,6 +185,22 @@ export function useGPS(active: boolean = true) {
     setError(null);
   }, []);
 
+  const handlePosition = useCallback((position: GeolocationPosition) => {
+    applyPosition(position, false, false);
+  }, [applyPosition]);
+
+  const handleWatchPosition = useCallback((position: GeolocationPosition) => {
+    applyPosition(position, true, false);
+  }, [applyPosition]);
+
+  const maybeRestartWatcher = useCallback(() => {
+    const now = Date.now();
+    if (now - lastWatchRestartAtRef.current >= 10_000) {
+      lastWatchRestartAtRef.current = now;
+      setWatchGeneration((g) => g + 1);
+    }
+  }, []);
+
   const handleGeoError = useCallback((err: GeolocationPositionError) => {
     switch (err.code) {
       case err.PERMISSION_DENIED:
@@ -154,19 +208,25 @@ export function useGPS(active: boolean = true) {
         setError('Location permission denied. Please enable Precise Location in your browser settings.');
         break;
       case err.POSITION_UNAVAILABLE:
-        setError('Location information is unavailable. Check your device GPS.');
+        setLocation((prev) => {
+          if (!prev) setError('Location information is unavailable. Check your device GPS.');
+          return prev;
+        });
+        maybeRestartWatcher();
         break;
       case err.TIMEOUT:
         setLocation((prev) => {
           if (!prev) setError('Waiting for GPS satellite fix. Please move outdoors with clear sky view.');
           return prev;
         });
+        // Mobile Chrome often stops firing watchPosition after a TIMEOUT; restart it cleanly
+        maybeRestartWatcher();
         break;
       default:
         setError('An unknown GPS error occurred.');
         break;
     }
-  }, []);
+  }, [maybeRestartWatcher]);
 
   // Explicit user-triggered permission request (works reliably on iOS Safari & Android Chrome)
   const requestPermission = useCallback((): Promise<boolean> => {
@@ -178,6 +238,7 @@ export function useGPS(active: boolean = true) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           handlePosition(pos);
+          lastWatchRestartAtRef.current = Date.now();
           setWatchGeneration((g) => g + 1);
           resolve(true);
         },
@@ -186,79 +247,113 @@ export function useGPS(active: boolean = true) {
             handleGeoError(err);
             resolve(false);
           } else {
-            // Permission was granted, even if high-accuracy timed out
+            // Permission was granted, even if high-accuracy timed out; try coarse fix + restart watcher
             setPermissionState('granted');
+            lastWatchRestartAtRef.current = Date.now();
             setWatchGeneration((g) => g + 1);
+            navigator.geolocation.getCurrentPosition(
+              (coarsePos) => applyPosition(coarsePos, false, true),
+              () => {},
+              { enableHighAccuracy: false, timeout: 6000, maximumAge: 5000 }
+            );
             resolve(true);
           }
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
       );
     });
-  }, [geolocationAvailable, handlePosition, handleGeoError]);
+  }, [geolocationAvailable, handlePosition, handleGeoError, applyPosition]);
 
   useEffect(() => {
     if (!active || !geolocationAvailable) return;
 
-    // Immediately request a quick initial fix so the map centers fast,
-    // falling back to coarse network location only if no fix exists yet.
-    navigator.geolocation.getCurrentPosition(
-      handlePosition,
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          handleGeoError(err);
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          (coarsePos) => {
-            setPermissionState('granted');
-            setLocation((prev) => prev ?? {
-              latitude: coarsePos.coords.latitude,
-              longitude: coarsePos.coords.longitude,
-              accuracy: coarsePos.coords.accuracy,
-              speed:
-                coarsePos.coords.speed !== null && Number.isFinite(coarsePos.coords.speed) && coarsePos.coords.speed >= 0
-                  ? coarsePos.coords.speed * 3.6
-                  : null,
-              speedSource: coarsePos.coords.speed !== null && coarsePos.coords.speed >= 0 ? 'device' : null,
-              timestamp: coarsePos.timestamp,
-            });
-          },
-          () => {},
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
-    );
+    const pollOnceWithFallback = () => {
+      if (pollInFlightRef.current || permissionStateRef.current === 'denied') return;
+      pollInFlightRef.current = true;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          pollInFlightRef.current = false;
+          handlePosition(pos);
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            pollInFlightRef.current = false;
+            handleGeoError(err);
+            return;
+          }
+          // High-accuracy GPS timed out or unavailable; fetch network/fused location so tracking stays alive
+          navigator.geolocation.getCurrentPosition(
+            (coarsePos) => {
+              pollInFlightRef.current = false;
+              applyPosition(coarsePos, false, true);
+            },
+            () => {
+              pollInFlightRef.current = false;
+            },
+            { enableHighAccuracy: false, timeout: 5000, maximumAge: 1500 }
+          );
+        },
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+      );
+    };
 
+    // Immediately grab initial fix
+    watchStartedAtRef.current = Date.now();
+    pollOnceWithFallback();
+
+    // Primary continuous GPS stream
     const watchId = navigator.geolocation.watchPosition(
-      handlePosition,
+      handleWatchPosition,
       handleGeoError,
       {
         enableHighAccuracy: true,
-        timeout: 27000,
-        maximumAge: 2000,
+        timeout: 15000,
+        maximumAge: 1000,
       }
     );
+
+    // Active GPS Heartbeat Watchdog:
+    // On mobile Android/iOS browsers, watchPosition often emits once and stalls.
+    // Every 3s, if watchPosition hasn't delivered a fresh fix recently, actively pull a fresh fix.
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (permissionStateRef.current === 'denied') return;
+      const now = Date.now();
+      if (now - lastFixAtRef.current >= 2800) {
+        pollOnceWithFallback();
+      }
+      const lastWatchRef = lastWatchFixAtRef.current || watchStartedAtRef.current;
+      if (now - lastWatchRef >= 18000) {
+        maybeRestartWatcher();
+      }
+    }, 3000);
 
     // Refresh position immediately when user unlocks or returns to browser tab
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        navigator.geolocation.getCurrentPosition(
-          handlePosition,
-          () => {},
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
-        );
+        pollOnceWithFallback();
+        maybeRestartWatcher();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      pollInFlightRef.current = false;
+      clearInterval(heartbeat);
       navigator.geolocation.clearWatch(watchId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [active, geolocationAvailable, watchGeneration, handlePosition, handleGeoError]);
+  }, [
+    active,
+    geolocationAvailable,
+    watchGeneration,
+    handlePosition,
+    handleWatchPosition,
+    handleGeoError,
+    applyPosition,
+    maybeRestartWatcher,
+  ]);
 
   return {
     location,
@@ -271,5 +366,7 @@ export function useGPS(active: boolean = true) {
     signalQuality,
     permissionState,
     requestPermission,
+    lastFixAt,
+    fixCount,
   };
 }

@@ -36,6 +36,40 @@ export class RunRepository {
   }
 
   /**
+   * Find a run by its ID for public sharing (excludes sensitive account fields).
+   */
+  async findPublicById(id: string) {
+    return prisma.run.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        startTime: true,
+        endTime: true,
+        distance: true,
+        duration: true,
+        averageSpeed: true,
+        xpGained: true,
+        user: {
+          select: {
+            username: true,
+            level: true,
+          },
+        },
+        locations: {
+          orderBy: { timestamp: 'asc' },
+          select: {
+            id: true,
+            latitude: true,
+            longitude: true,
+            speed: true,
+            timestamp: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
    * Check that a run belongs to a user and is still accepting trackpoints.
    */
   async isActiveRunOwnedByUser(id: string, userId: string): Promise<boolean> {

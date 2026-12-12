@@ -35,6 +35,27 @@ export interface RunDetailItem extends RunHistoryItem {
   locations: RunLocation[];
 }
 
+export interface PublicRunDetailItem {
+  id: string;
+  startTime: string;
+  endTime: string | null;
+  distance: number;
+  duration: number;
+  averageSpeed: number;
+  xpGained: number;
+  username: string;
+  userLevel: number;
+  userHeight?: number | null;
+  userWeight?: number | null;
+  locations: {
+    id: string;
+    latitude: number;
+    longitude: number;
+    speed: number;
+    timestamp: string;
+  }[];
+}
+
 export interface RunHistoryItem {
   id: string;
   userId: string;
@@ -75,6 +96,11 @@ export const runService = {
 
   getRunDetails: async (runId: string): Promise<RunDetailItem> => {
     const response = await apiClient.get<{ success: boolean; data: RunDetailItem }>(`/runs/${runId}`);
+    return response.data.data;
+  },
+
+  getPublicRunDetails: async (runId: string): Promise<PublicRunDetailItem> => {
+    const response = await apiClient.get<{ success: boolean; data: PublicRunDetailItem }>(`/runs/public/${runId}`);
     return response.data.data;
   },
 

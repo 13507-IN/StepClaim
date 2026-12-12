@@ -37,8 +37,8 @@ export default function ProfilePage() {
   const stepsPerKm = Math.round(1000 / strideMeters);
 
   return (
-    <div className="p-6 md:p-10 space-y-10 max-w-4xl mx-auto relative z-10">
-      <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-2 text-transparent bg-clip-text bg-gradient-to-r from-white to-white/70">Profile</h1>
+    <div className="p-4 sm:p-6 md:p-10 space-y-6 sm:space-y-10 max-w-4xl mx-auto relative z-10">
+      <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight mb-2 text-transparent bg-clip-text bg-gradient-to-r from-white to-white/70">Profile</h1>
       
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Profile Card */}

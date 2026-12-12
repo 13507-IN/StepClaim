@@ -108,7 +108,21 @@ export class GpsService {
         return { processed: false, reason: 'jitter' };
       }
 
+      if (acceptedPointCount >= 1 && accuracy > 120) {
+        return { processed: false, reason: 'low_accuracy' };
+      }
+
       const timeDiffSec = (pointTimestamp.getTime() - lastPoint.timestamp.getTime()) / 1000;
+      const maxSpeedMps =
+        _activityType === 'CYCLING' ? 32 : _activityType === 'RUNNING' ? 14 : 9;
+      if (
+        timeDiffSec >= 1 &&
+        distanceGained > 80 &&
+        distanceGained / Math.max(timeDiffSec, 1.5) > maxSpeedMps
+      ) {
+        return { processed: false, reason: 'outlier_jump' };
+      }
+
       if (timeDiffSec > 0 && computedSpeed === 0) {
         computedSpeed = distanceGained / timeDiffSec;
       }

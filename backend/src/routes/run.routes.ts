@@ -16,26 +16,31 @@ import { rateLimit } from '../middleware/rateLimit.middleware';
 export async function runRoutes(fastify: FastifyInstance): Promise<void> {
   const controller = new RunController();
 
-  // Enforce JWT Auth for all endpoints in this group
-  fastify.addHook('preHandler', authMiddleware);
+  // Public unauthenticated route snapshot for sharing completed workouts
+  fastify.get('/public/:id', { preHandler: [rateLimit(60, 60)] }, controller.publicDetails);
 
-  // Start activity session
-  fastify.post('/start', controller.start);
+  // Enforce JWT Auth for all runner session endpoints
+  fastify.register(async (protectedRoutes) => {
+    protectedRoutes.addHook('preHandler', authMiddleware);
 
-  // Send location trackpoint update via HTTP REST
-  fastify.post('/location', {
-    preHandler: [rateLimit(120, 60), validate(locationUpdateSchema, 'body')],
-  }, controller.trackpoint);
+    // Start activity session
+    protectedRoutes.post('/start', controller.start);
 
-  // Stop/Commit activity session
-  fastify.post('/end', { preHandler: validate(endRunSchema, 'body') }, controller.end);
+    // Send location trackpoint update via HTTP REST
+    protectedRoutes.post('/location', {
+      preHandler: [rateLimit(120, 60), validate(locationUpdateSchema, 'body')],
+    }, controller.trackpoint);
 
-  // Retrieve paginated historical runs
-  fastify.get('/history', {
-    preHandler: validate(runHistoryQuerySchema, 'query'),
-  }, controller.history);
+    // Stop/Commit activity session
+    protectedRoutes.post('/end', { preHandler: validate(endRunSchema, 'body') }, controller.end);
 
-  // Fetch specific run details (by run UUID)
-  fastify.get('/:id', controller.details);
+    // Retrieve paginated historical runs
+    protectedRoutes.get('/history', {
+      preHandler: validate(runHistoryQuerySchema, 'query'),
+    }, controller.history);
+
+    // Fetch specific run details (by run UUID)
+    protectedRoutes.get('/:id', controller.details);
+  });
 }
 export default runRoutes;

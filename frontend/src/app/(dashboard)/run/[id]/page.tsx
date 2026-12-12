@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints, Share2 } from 'lucide-react';
 import { runService, RunDetailItem } from '@/services/run.api';
 import { territoryService } from '@/services/territory.api';
 import { useUserStore, calculateSteps, calculateCalories } from '@/store/useUserStore';
 import { calculateDistance } from '@/lib/utils';
+import { refineRoutePolyline } from '@/lib/gpsFilter';
+import { ShareRouteModal } from '@/components/run/share-route-modal';
 
 export default function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -20,6 +22,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const [capturedTerritories, setCapturedTerritories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -44,7 +47,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-full p-8 text-center gap-3">
-        <div className="w-10 h-10 border-4 border-[#FC4C02] border-t-transparent rounded-full animate-spin" />
+        <div className="w-10 h-10 border-4 border-[#2dd4bf] border-t-transparent rounded-full animate-spin" />
         <p className="text-gray-400 font-medium">Reconstructing Recorded GPS Path...</p>
       </div>
     );
@@ -64,8 +67,9 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  // Extract Route Path coordinates [lat, lng] array
-  const routePath: [number, number][] = (run.locations || []).map((loc) => [loc.latitude, loc.longitude]);
+  // Extract & refine GPS path coordinates [lat, lng]
+  const rawRoutePath: [number, number][] = (run.locations || []).map((loc) => [loc.latitude, loc.longitude]);
+  const routePath: [number, number][] = refineRoutePolyline(rawRoutePath);
 
   // Center map on middle point of routePath or first location
   const mapCenter: [number, number] = routePath.length > 0 
@@ -139,30 +143,52 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     }
   }
 
+  const dateLabel = startDate.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const avgSpeedVal = run.duration > 0 ? (run.distance / run.duration) * 3600 : 0;
+  const inferredActivity =
+    avgSpeedVal >= 16 ? 'CYCLING' : avgSpeedVal >= 7 ? 'RUNNING' : 'WALKING';
+  const runSteps = calculateSteps(run.distance, currentUser?.height || 175, inferredActivity);
+  const runCalories = calculateCalories(run.distance, currentUser?.weight || 70, inferredActivity);
+
   return (
-    <div className="p-6 space-y-6 max-w-6xl mx-auto pb-12">
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-6xl mx-auto pb-12">
       {/* Top Bar Navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <Link href="/dashboard">
-          <Button variant="ghost" className="rounded-full text-gray-400 hover:text-white">
-            <ArrowLeft className="w-4 h-4 mr-2" /> Back to Overview
+          <Button variant="ghost" size="sm" className="rounded-full text-gray-400 hover:text-white px-2.5 sm:px-3">
+            <ArrowLeft className="w-4 h-4 mr-1.5" /> Overview
           </Button>
         </Link>
-        <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#FC4C02]/10 border border-[#FC4C02]/30 text-[#FC4C02] flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#FC4C02]" />
-          Strava GPS Recorded Path
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="hidden sm:flex text-xs font-semibold px-3 py-1 rounded-full bg-[#2dd4bf]/10 border border-[#2dd4bf]/30 text-[#2dd4bf] items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#2dd4bf]" />
+            Verified GPS Route
+          </span>
+          <Button
+            size="sm"
+            onClick={() => setShareOpen(true)}
+            className="rounded-full bg-[#2dd4bf] hover:bg-[#14b8a6] text-[#071011] font-bold h-8 px-3.5 text-xs"
+          >
+            <Share2 className="w-3.5 h-3.5 mr-1.5" />
+            Share Route
+          </Button>
+        </div>
       </div>
 
       {/* Header Profile & Title Card */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white/5 p-6 rounded-2xl border border-white/10 glass-panel">
-        <div>
-          <div className="flex items-center gap-3 text-sm text-gray-400 mb-1">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/5 p-4 sm:p-6 rounded-2xl border border-white/10 glass-panel">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-gray-400 mb-1">
             <span className="font-semibold text-white">{currentUser?.username || 'Runner'}</span>
             <span>•</span>
             <span className="flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" />
-              {startDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+              {dateLabel}
             </span>
             <span>•</span>
             <span className="flex items-center gap-1">
@@ -170,119 +196,121 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               {startDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
             </span>
           </div>
-          <h1 className="text-3xl font-black text-white tracking-tight">{activityTitle}</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{activityTitle}</h1>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="bg-[#FC4C02]/10 border border-[#FC4C02]/30 text-[#FC4C02] px-4 py-2 rounded-xl text-center">
-            <span className="text-xs font-semibold uppercase tracking-wider block">XP Awarded</span>
-            <span className="text-xl font-extrabold">+{run.xpGained || 0} XP</span>
+        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="bg-[#2dd4bf]/10 border border-[#2dd4bf]/30 text-[#2dd4bf] px-3.5 py-2 rounded-xl text-center">
+            <span className="text-[10px] font-semibold uppercase tracking-wider block">XP Awarded</span>
+            <span className="text-lg sm:text-xl font-extrabold">+{run.xpGained || 0} XP</span>
           </div>
+          <Button
+            onClick={() => setShareOpen(true)}
+            variant="outline"
+            className="h-12 px-4 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-semibold sm:hidden"
+          >
+            <Share2 className="w-4 h-4 mr-1.5 text-[#2dd4bf]" />
+            Share
+          </Button>
         </div>
       </div>
 
       {/* Interactive Full Path Map */}
-      <div className="h-[450px] w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 relative">
+      <div className="h-[300px] sm:h-[440px] w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 relative">
         <DynamicMap 
           center={mapCenter} 
           interactive={true} 
           routePath={routePath} 
           username={currentUser?.username} 
           capturedTerritories={capturedTerritories} 
-          trackColor="#FC4C02"
+          trackColor="#2dd4bf"
           fitRouteBounds={true}
         />
       </div>
 
       {/* Stat Summaries Grid */}
-      {(() => {
-        const runSteps = calculateSteps(run.distance, currentUser?.height || 175, 'WALKING');
-        const runCalories = calculateCalories(run.distance, currentUser?.weight || 70, 'WALKING');
-        return (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            <Card className="glass-panel border-l-4 border-l-amber-400">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Footsteps</CardTitle>
-                <Footprints className="h-4 w-4 text-amber-400" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{runSteps.toLocaleString('en-US')}</div>
-              </CardContent>
-            </Card>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+        <Card className="glass-panel border-l-4 border-l-amber-400">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Footsteps</CardTitle>
+            <Footprints className="h-4 w-4 text-amber-400" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{runSteps.toLocaleString('en-US')}</div>
+          </CardContent>
+        </Card>
 
-            <Card className="glass-panel border-l-4 border-l-[#FC4C02]">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Distance</CardTitle>
-                <Navigation className="h-4 w-4 text-[#FC4C02]" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{run.distance.toFixed(2)} <span className="text-xs font-normal text-gray-400">km</span></div>
-              </CardContent>
-            </Card>
+        <Card className="glass-panel border-l-4 border-l-[#2dd4bf]">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Distance</CardTitle>
+            <Navigation className="h-4 w-4 text-[#2dd4bf]" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{run.distance.toFixed(2)} <span className="text-xs font-normal text-gray-400">km</span></div>
+          </CardContent>
+        </Card>
 
-            <Card className="glass-panel border-l-4 border-l-sky-400">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Moving Time</CardTitle>
-                <Clock className="h-4 w-4 text-sky-400" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{formatDuration(run.duration)}</div>
-              </CardContent>
-            </Card>
+        <Card className="glass-panel border-l-4 border-l-sky-400">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Moving Time</CardTitle>
+            <Clock className="h-4 w-4 text-sky-400" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{formatDuration(run.duration)}</div>
+          </CardContent>
+        </Card>
 
-            <Card className="glass-panel border-l-4 border-l-emerald-400">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Avg Pace</CardTitle>
-                <Gauge className="h-4 w-4 text-emerald-400" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{avgPaceString()}</div>
-              </CardContent>
-            </Card>
+        <Card className="glass-panel border-l-4 border-l-emerald-400">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Avg Pace</CardTitle>
+            <Gauge className="h-4 w-4 text-emerald-400" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{avgPaceString()}</div>
+          </CardContent>
+        </Card>
 
-            <Card className="glass-panel border-l-4 border-l-teal-400">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Avg Speed</CardTitle>
-                <Flame className="h-4 w-4 text-teal-400" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{avgSpeedKmH} <span className="text-xs font-normal text-gray-400">km/h</span></div>
-              </CardContent>
-            </Card>
+        <Card className="glass-panel border-l-4 border-l-teal-400">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Avg Speed</CardTitle>
+            <Flame className="h-4 w-4 text-teal-400" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{avgSpeedKmH} <span className="text-xs font-normal text-gray-400">km/h</span></div>
+          </CardContent>
+        </Card>
 
-            <Card className="glass-panel border-l-4 border-l-rose-400">
-              <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
-                <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Calories</CardTitle>
-                <Flame className="h-4 w-4 text-rose-400" />
-              </CardHeader>
-              <CardContent className="p-3.5 pt-0">
-                <div className="text-xl md:text-2xl font-black text-white">{runCalories} <span className="text-xs font-normal text-gray-400">kcal</span></div>
-              </CardContent>
-            </Card>
-          </div>
-        );
-      })()}
+        <Card className="glass-panel border-l-4 border-l-rose-400">
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5 p-3.5">
+            <CardTitle className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Calories</CardTitle>
+            <Flame className="h-4 w-4 text-rose-400" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl md:text-2xl font-black text-white">{runCalories} <span className="text-xs font-normal text-gray-400">kcal</span></div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* KM Splits Table */}
       {splits.length > 0 && (
         <Card className="glass-panel border-white/10">
           <CardHeader>
-            <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
-              <Route className="w-5 h-5 text-[#FC4C02]" />
+            <CardTitle className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <Route className="w-5 h-5 text-[#2dd4bf]" />
               Kilometer Splits Breakdown
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="divide-y divide-white/10">
-              <div className="grid grid-cols-3 py-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+              <div className="grid grid-cols-3 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-400">
                 <span>Kilometer</span>
                 <span>Split Time</span>
                 <span>Pace</span>
               </div>
               {splits.map((split) => (
-                <div key={split.km} className="grid grid-cols-3 py-3 text-sm font-semibold text-white">
+                <div key={split.km} className="grid grid-cols-3 py-3 text-xs sm:text-sm font-semibold text-white">
                   <span className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-black/60 border border-white/20 flex items-center justify-center text-xs text-[#FC4C02]">
+                    <span className="w-6 h-6 rounded-full bg-black/60 border border-white/20 flex items-center justify-center text-xs text-[#2dd4bf]">
                       {split.km}
                     </span>
                     Km {split.km}
@@ -295,6 +323,23 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           </CardContent>
         </Card>
       )}
+
+      <ShareRouteModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        stats={{
+          runId: run.id,
+          title: activityTitle,
+          username: currentUser?.username || 'Runner',
+          dateLabel,
+          distanceKm: run.distance,
+          steps: runSteps,
+          durationText: formatDuration(run.duration),
+          paceText: avgPaceString(),
+          calories: runCalories,
+          routePath,
+        }}
+      />
     </div>
   );
 }

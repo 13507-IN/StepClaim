@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Activity, Hexagon, Route, Footprints } from 'lucide-react';
+import { Activity, ChevronRight, Hexagon, Route, Footprints } from 'lucide-react';
 import Link from 'next/link';
 import { useUserStore, calculateSteps } from '@/store/useUserStore';
 import { runService, RunHistoryItem } from '@/services/run.api';
@@ -169,38 +169,72 @@ export default function DashboardOverview() {
               <div className="p-6 text-sm text-[var(--color-foreground)]/60">No recent activity yet. Start running!</div>
             ) : (
               <div className="space-y-1">
-                {activities.map((activity, i) => (
-                  <div key={i} className="group flex items-center justify-between border-b border-[#20282b] p-4 transition-colors last:border-0 hover:bg-[#1a2224]">
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-10 w-10 items-center justify-center text-[#b4b4b4]">
-                        {activity.type === 'RUN' ? (
-                          <Route className="h-5 w-5" />
-                        ) : (
-                          <Hexagon className="h-5 w-5" />
+                {activities.map((activity, i) => {
+                  const inner = (
+                    <>
+                      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                        <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.03] text-[#b4b4b4]">
+                          {activity.type === 'RUN' ? (
+                            <Route className="h-5 w-5 text-[#2dd4bf]" />
+                          ) : (
+                            <Hexagon className="h-5 w-5 text-[#2dd4bf]" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-white">
+                            <span className="truncate">
+                              {activity.type === 'RUN'
+                                ? getActivityName(activity.timestamp.getHours())
+                                : 'Territory captured'}
+                            </span>
+                            {activity.type === 'RUN' && (
+                              <span className="hidden sm:inline text-[11px] text-[var(--color-primary)] opacity-0 transition-opacity group-hover:opacity-100">
+                                View &amp; share
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs sm:text-sm text-[#949494] truncate">
+                            {formatRelativeTime(activity.timestamp)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0 text-right">
+                        <div>
+                          <p className="text-base sm:text-lg font-semibold text-white">
+                            {activity.type === 'RUN' ? `${activity.data.distance.toFixed(2)} km` : 'Grid Capture'}
+                          </p>
+                          <p className="mt-0.5 text-xs sm:text-sm font-medium text-[var(--color-primary)]">
+                            +{activity.type === 'RUN' ? activity.data.xpGained : activity.data.capturePoints} XP
+                          </p>
+                        </div>
+                        {activity.type === 'RUN' && (
+                          <ChevronRight className="h-4 w-4 text-[#6f7b7d] group-hover:text-[var(--color-primary)] transition-colors" />
                         )}
                       </div>
-                      <div>
-                        {activity.type === 'RUN' ? (
-                          <Link href={`/run/${activity.data.id}`} className="flex items-center gap-2 text-base font-semibold text-white transition-colors hover:text-[var(--color-primary)]">
-                            {getActivityName(activity.timestamp.getHours())}
-                            <span className="text-[11px] text-[var(--color-primary)] opacity-0 transition-opacity group-hover:opacity-100">View path</span>
-                          </Link>
-                        ) : (
-                          <p className="text-base font-semibold text-white">Territory captured</p>
-                        )}
-                        <p className="mt-0.5 text-sm text-[#949494]">{formatRelativeTime(activity.timestamp)}</p>
-                      </div>
+                    </>
+                  );
+
+                  if (activity.type === 'RUN') {
+                    return (
+                      <Link
+                        key={`run-${activity.data.id}-${i}`}
+                        href={`/run/${activity.data.id}`}
+                        className="group flex items-center justify-between gap-3 border-b border-[#20282b] p-3 sm:p-4 transition-colors last:border-0 hover:bg-[#1a2224] active:bg-[#1a2224] rounded-lg"
+                      >
+                        {inner}
+                      </Link>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={`terr-${i}`}
+                      className="group flex items-center justify-between gap-3 border-b border-[#20282b] p-3 sm:p-4 last:border-0"
+                    >
+                      {inner}
                     </div>
-                    <div className="text-right">
-                      <p className="text-lg font-semibold text-white">
-                        {activity.type === 'RUN' ? `${activity.data.distance.toFixed(2)} km` : `Grid Capture`}
-                      </p>
-                      <p className="mt-0.5 text-sm font-medium text-[var(--color-primary)]">
-                        +{activity.type === 'RUN' ? activity.data.xpGained : activity.data.capturePoints} XP
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </CardContent>

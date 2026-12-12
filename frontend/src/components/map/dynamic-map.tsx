@@ -38,7 +38,7 @@ export function DynamicMap({
   routePath = [], 
   username, 
   capturedTerritories = [],
-  trackColor = '#FC4C02', // Strava signature orange
+  trackColor = '#2dd4bf', // StepClaim Electric Teal
   accuracy = 25,
   fitRouteBounds = false,
 }: DynamicMapProps) {
@@ -145,7 +145,7 @@ export function DynamicMap({
           }
         })}
 
-        {/* Strava-style Glow Polyline Background */}
+        {/* Route Glow Polyline Background */}
         {routePath.length >= 2 && (
           <Polyline 
             positions={routePath} 
@@ -159,7 +159,7 @@ export function DynamicMap({
           />
         )}
 
-        {/* Strava-style Main Track Polyline */}
+        {/* Main GPS Track Polyline */}
         {routePath.length >= 2 && (
           <Polyline 
             positions={routePath} 

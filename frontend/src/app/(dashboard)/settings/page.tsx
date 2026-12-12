@@ -22,16 +22,16 @@ export default function SettingsPage() {
   const stepsPerKm = Math.round(1000 / strideMeters);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 sm:space-y-8">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-[var(--color-foreground)]/60">Manage your StepClaim account preferences.</p>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Settings</h1>
+        <p className="text-sm text-[var(--color-foreground)]/60">Manage your StepClaim account preferences.</p>
       </div>
 
-      <div className="grid gap-6">
+      <div className="grid gap-5 sm:gap-6">
         {/* Body & Stride Calibration Card */}
         <Card className="glass-panel border border-[var(--color-primary)]/30">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Footprints className="w-5 h-5 text-[var(--color-primary)]" />

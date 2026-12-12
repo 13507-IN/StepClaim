@@ -100,6 +100,38 @@ export class RunController {
   };
 
   /**
+   * Public shareable run summary and sanitized GPS trackpoints (no PII).
+   */
+  publicDetails = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    try {
+      const { id } = request.params as { id: string };
+      const run = await this.runRepo.findPublicById(id);
+
+      if (!run) {
+        reply.status(404).send(errorResponse('Run not found'));
+        return;
+      }
+
+      const publicPayload = {
+        id: run.id,
+        startTime: run.startTime,
+        endTime: run.endTime,
+        distance: run.distance,
+        duration: run.duration,
+        averageSpeed: run.averageSpeed,
+        xpGained: run.xpGained,
+        username: run.user.username,
+        userLevel: run.user.level,
+        locations: run.locations,
+      };
+
+      reply.status(200).send(successResponse(publicPayload, 'Public run details retrieved successfully'));
+    } catch (error: any) {
+      reply.status(500).send(errorResponse(error.message));
+    }
+  };
+
+  /**
    * Log a location trackpoint update via HTTP REST.
    */
   trackpoint = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {

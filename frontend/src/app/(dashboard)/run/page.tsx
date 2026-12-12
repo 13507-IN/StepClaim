@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Play, Square, Pause, Gauge, Timer, Flame, Navigation, Footprints, Settings2, Volume2, VolumeX } from 'lucide-react';
 import { useGPS } from '@/hooks/useGPS';
-import { calculateDistance } from '@/lib/utils';
+import { GpsTrackSmoother } from '@/lib/gpsFilter';
 
 import { useRouter } from 'next/navigation';
 import { useUserStore, calculateSteps, calculateCalories, calculateStepLength } from '@/store/useUserStore';
@@ -60,8 +60,8 @@ export default function LiveRunPage() {
     [lat, lng],
   );
   
-  // Ref to hold the last processed location to calculate distance deltas
-  const lastLocationRef = useRef<[number, number] | null>(null);
+  // Athletic-grade 2D GPS Kalman & outlier smoother
+  const gpsSmootherRef = useRef<GpsTrackSmoother>(new GpsTrackSmoother());
   const activityTypeRef = useRef(activityType);
   const stopInProgressRef = useRef(false);
   const runStartEpochRef = useRef<number | null>(null);
@@ -264,13 +264,28 @@ export default function LiveRunPage() {
   // Record live GPS path and distance whenever a new location arrives
   useEffect(() => {
     if (location && isRunning && !isPaused && activeRunId) {
-      const currentPos: [number, number] = [location.latitude, location.longitude];
+      const filtered = gpsSmootherRef.current.processFix(
+        {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
+          speed: estimatedSpeedKmh !== null ? estimatedSpeedKmh / 3.6 : null,
+          timestamp: Date.now(),
+        },
+        activityTypeRef.current,
+      );
+
+      if (!filtered.accepted) {
+        return;
+      }
+
+      const currentPos: [number, number] = [filtered.latitude, filtered.longitude];
 
       const locationPayload = {
         latitude: currentPos[0],
         longitude: currentPos[1],
         accuracy: location.accuracy,
-        speed: Math.max(0, estimatedSpeedKmh ?? 0),
+        speed: Math.max(0, filtered.speedKmh || estimatedSpeedKmh || 0),
         activityType: activityTypeRef.current,
         runId: activeRunId,
       };
@@ -307,25 +322,11 @@ export default function LiveRunPage() {
         }
       };
 
-      if (lastLocationRef.current) {
-        const distDelta = calculateDistance(
-          lastLocationRef.current[0], lastLocationRef.current[1],
-          currentPos[0], currentPos[1]
-        );
-
-        // Minimal 2m filter only to avoid logging identical stationary coordinates
-        if (distDelta >= 0.002) {
-          setRoutePath((prev) => [...prev, currentPos]);
-          setDistance((prev) => prev + distDelta);
-          lastLocationRef.current = currentPos;
-          sendUpdate();
-        }
-      } else {
-        // First point of the run
-        setRoutePath([currentPos]);
-        lastLocationRef.current = currentPos;
-        sendUpdate();
+      setRoutePath((prev) => [...prev, currentPos]);
+      if (filtered.distanceKmDelta > 0) {
+        setDistance((prev) => prev + filtered.distanceKmDelta);
       }
+      sendUpdate();
     }
   }, [location, estimatedSpeedKmh, isRunning, isPaused, activeRunId, socket, isConnected]);
 
@@ -362,7 +363,7 @@ export default function LiveRunPage() {
       setDistance(0);
       setDurationSeconds(0);
       setRoutePath([]);
-      lastLocationRef.current = null;
+      gpsSmootherRef.current.reset();
       stopInProgressRef.current = false;
       setStopError(null);
       
@@ -400,7 +401,7 @@ export default function LiveRunPage() {
       setIsProcessing(true);
       setIsRunning(false);
       setIsPaused(false);
-      lastLocationRef.current = null;
+      gpsSmootherRef.current.reset();
       
       if (socket) {
         socket.emit('RUN_ENDED', { runId: activeRunId });
@@ -472,7 +473,7 @@ export default function LiveRunPage() {
   const strideLengthMeters = calculateStepLength(userHeight, activityTypeRef.current);
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-4rem-4.5rem)] md:h-full w-full relative p-2 md:p-4 gap-2 md:gap-4 overflow-hidden">
+    <div className="flex flex-col min-h-[calc(100dvh-9.5rem)] md:h-full w-full relative p-2 sm:p-3 md:p-4 gap-2.5 md:gap-4">
       {/* Top Floating Controls Bar (Avoids top-left zoom controls, sleek & non-overlapping) */}
       <div className="absolute top-3 left-14 right-3 z-[400] flex items-center justify-between pointer-events-none gap-2">
         <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -563,14 +564,14 @@ export default function LiveRunPage() {
       )}
 
       {/* Map Container */}
-      <div className="flex-1 w-full min-h-[220px] relative rounded-2xl overflow-hidden shadow-2xl border border-[var(--color-border)]">
+      <div className="flex-1 w-full min-h-[250px] sm:min-h-[300px] relative rounded-2xl overflow-hidden shadow-2xl border border-[var(--color-border)]">
         <DynamicMap 
           center={mapCenter} 
           interactive={true} 
           routePath={routePath} 
           username={user?.username} 
           capturedTerritories={capturedTerritories} 
-          trackColor="#FC4C02"
+          trackColor="#2dd4bf"
           accuracy={location?.accuracy}
         />
       </div>
@@ -630,10 +631,10 @@ export default function LiveRunPage() {
 
             {/* Distance */}
             <div className="flex flex-col items-center justify-center pl-2">
-              <span className="text-[10px] md:text-xs font-semibold text-[#FC4C02] flex items-center gap-1 uppercase tracking-wider">
-                <Navigation className="w-3.5 h-3.5 text-[#FC4C02]" /> Distance
+              <span className="text-[10px] md:text-xs font-semibold text-[#2dd4bf] flex items-center gap-1 uppercase tracking-wider">
+                <Navigation className="w-3.5 h-3.5 text-[#2dd4bf]" /> Distance
               </span>
-              <span className="text-2xl md:text-3xl font-black tracking-tight text-[#FC4C02] mt-0.5 font-mono">
+              <span className="text-2xl md:text-3xl font-black tracking-tight text-[#2dd4bf] mt-0.5 font-mono">
                 {distance.toFixed(2)} <span className="text-xs font-normal text-gray-400">km</span>
               </span>
               <span className="text-[9px] text-gray-400">
@@ -709,7 +710,7 @@ export default function LiveRunPage() {
               ) : (
                 <Button 
                   size="lg" 
-                  className="w-full h-12 rounded-xl shadow-lg bg-[#FC4C02] hover:bg-[#e04300] text-white font-black text-base transition-all" 
+                  className="w-full h-12 rounded-xl shadow-lg bg-[#2dd4bf] hover:bg-[#14b8a6] text-[#071011] font-black text-base transition-all" 
                   onClick={handleStartRun} 
                   disabled={isProcessing}
                 >

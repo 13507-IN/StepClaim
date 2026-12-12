@@ -125,11 +125,11 @@ export function InteractiveFlowField() {
 
     window.addEventListener('resize', handleResize);
 
-    // Particle Palette inspired by StepClaim (Cyan Sky Blue, Strava Sport Orange, Emerald Claim)
+    // Particle Palette inspired by StepClaim (Cyan Sky Blue, Electric Teal, Emerald Claim)
     const colors = [
       '#38bdf8', // Neon Sky (Run)
       '#38bdf8',
-      '#fc4c02', // Sport Orange (Cadence)
+      '#2dd4bf', // Electric Teal (Cadence)
       '#34d399', // Claim Green (Territory)
       '#e0f2fe', // White Glow (GPS Spark)
     ];

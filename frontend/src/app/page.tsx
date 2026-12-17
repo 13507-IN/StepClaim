@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useUserStore } from '@/store/useUserStore';
 import { ArrowDown, ArrowRight, Footprints, Hexagon, Route, Sparkles, Compass, Flame } from 'lucide-react';
 import { InteractiveFlowField } from '@/components/landing/interactive-flow-field';
+import { SiteFooter } from '@/components/layout/footer';
 
 const demoStages = [
   {
@@ -69,7 +70,9 @@ export default function LandingPage() {
           <span>StepClaim</span>
         </Link>
         <nav aria-label="Main navigation" className="landing-nav">
-          <Link href="#how-it-works">How it works</Link>
+          <Link href="#how-it-works" className="hide-mobile">How it works</Link>
+          <Link href="/about" className="hide-mobile">About</Link>
+          <Link href="/developer" className="hide-mobile">Developer</Link>
           <Link href="/demo">Live demo</Link>
           {isAuthenticated ? (
             <Link href="/run" className="landing-nav-cta">Open Live Map <ArrowRight aria-hidden="true" /></Link>
@@ -338,17 +341,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="landing-footer">
-        <div className="footer-main-row">
-          <Link href="/" className="footer-brand"><span className="landing-mark"><Hexagon aria-hidden="true" /></span>StepClaim</Link>
-          <p className="footer-motto">Movement makes the map.</p>
-          <div className="footer-nav-links">
-            <Link href="/login">Log in</Link>
-            <Link href="/register">Create account</Link>
-          </div>
-        </div>
-        <p className="footer-credits">Photos and composites licensed for StepClaim.</p>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useUserStore } from '@/store/useUserStore';
 import { authService } from '@/services/auth.api';
 import { LocationPermissionPrompt } from '@/components/location/location-permission-prompt';
+import { SiteFooter } from '@/components/layout/footer';
 import { useSocket } from '@/hooks/useSocket';
 
 const navigation = [
@@ -198,8 +199,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <div className="min-h-0 flex-1 overflow-y-auto pb-24 md:pb-0">
-          {children}
+        <div className="min-h-0 flex-1 overflow-y-auto pb-24 md:pb-0 flex flex-col">
+          <div className={pathname === '/run' ? 'flex-1 h-full min-h-0' : 'flex-1 min-h-0'}>
+            {children}
+          </div>
+          {pathname !== '/run' && <SiteFooter compact />}
         </div>
 
         {/* Real-time Stolen Territory & Race Challenge Alert Toast */}

@@ -12,6 +12,7 @@ import { calculateDistance } from '@/lib/utils';
 import { calculateSteps, calculateCalories } from '@/store/useUserStore';
 import { ShareRouteModal } from '@/components/run/share-route-modal';
 import { CaptureReplayPlayer } from '@/components/run/capture-replay-player';
+import { SiteFooter } from '@/components/layout/footer';
 import {
   Clock,
   Flame,
@@ -362,6 +363,8 @@ export default function PublicSharedRunPage() {
           xpGained: run.xpGained,
         }}
       />
+
+      <SiteFooter />
     </div>
   );
 }

@@ -1045,7 +1045,8 @@ a {
     gap: 17px;
   }
 
-  .landing-nav > a:first-child {
+  .landing-nav > a:first-child,
+  .landing-nav > a.hide-mobile {
     display: none;
   }
 

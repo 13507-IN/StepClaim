@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useUserStore } from '@/store/useUserStore';
 import { ArrowDown, ArrowRight, Footprints, Hexagon, Route, Sparkles, Compass, Flame } from 'lucide-react';
 import { InteractiveFlowField } from '@/components/landing/interactive-flow-field';
 
@@ -31,10 +33,23 @@ const movementModes = [
 ];
 
 export default function LandingPage() {
+  const router = useRouter();
+  const isAuthenticated = useUserStore((state) => state.isAuthenticated);
   const [activeStage, setActiveStage] = useState(1);
   const [activeMode, setActiveMode] = useState(0);
   const selectedStage = demoStages[activeStage];
   const selectedMode = movementModes[activeMode];
+
+  // If opened as an installed PWA while already signed in, jump straight onto the live map
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isAuthenticated) return;
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (isStandalone) {
+      router.replace('/run');
+    }
+  }, [isAuthenticated, router]);
 
   const handleStageKeyDown = (event: React.KeyboardEvent, index: number) => {
     const isArrow = event.key === 'ArrowRight' || event.key === 'ArrowLeft';
@@ -56,8 +71,14 @@ export default function LandingPage() {
         <nav aria-label="Main navigation" className="landing-nav">
           <Link href="#how-it-works">How it works</Link>
           <Link href="/demo">Live demo</Link>
-          <Link href="/login">Log in</Link>
-          <Link href="/register" className="landing-nav-cta">Create account <ArrowRight aria-hidden="true" /></Link>
+          {isAuthenticated ? (
+            <Link href="/run" className="landing-nav-cta">Open Live Map <ArrowRight aria-hidden="true" /></Link>
+          ) : (
+            <>
+              <Link href="/login">Log in</Link>
+              <Link href="/register" className="landing-nav-cta">Create account <ArrowRight aria-hidden="true" /></Link>
+            </>
+          )}
         </nav>
       </header>
 

@@ -10,8 +10,8 @@ import { LocationPermissionPrompt } from '@/components/location/location-permiss
 import { useSocket } from '@/hooks/useSocket';
 
 const navigation = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/run', label: 'Live Run', icon: MapPin },
+  { href: '/run', label: 'Live Map', icon: MapPin },
+  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
   { href: '/battles', label: 'Battles', icon: Swords },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -33,6 +33,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     gridId: string;
     message: string;
     url: string;
+    title?: string;
+    isRaceChallenge?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -42,11 +44,24 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         gridId: data.gridId,
         message: data.message,
         url: data.url || `/run?reclaim=${encodeURIComponent(data.gridId)}`,
+        title: 'Territory Stolen!',
+        isRaceChallenge: false,
+      });
+    };
+    const onRaceChallenge = (data: { challengerUsername: string; message: string; url?: string }) => {
+      setStolenAlert({
+        gridId: `race-${data.challengerUsername}`,
+        message: data.message,
+        url: data.url || '/run',
+        title: `Race Challenge from @${data.challengerUsername}!`,
+        isRaceChallenge: true,
       });
     };
     socket.on('TERRITORY_STOLEN', onStolen);
+    socket.on('RACE_CHALLENGE', onRaceChallenge);
     return () => {
       socket.off('TERRITORY_STOLEN', onStolen);
+      socket.off('RACE_CHALLENGE', onRaceChallenge);
     };
   }, [socket]);
 
@@ -187,26 +202,46 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
 
-        {/* Real-time Stolen Territory Alert Toast */}
+        {/* Real-time Stolen Territory & Race Challenge Alert Toast */}
         {stolenAlert && (
-          <div className="fixed top-4 right-4 left-4 md:left-auto z-[900] max-w-sm rounded-2xl border border-rose-500/40 bg-[#180d10]/95 p-3.5 shadow-2xl backdrop-blur-md">
+          <div
+            className={`fixed top-4 right-4 left-4 md:left-auto z-[900] max-w-sm rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md ${
+              stolenAlert.isRaceChallenge
+                ? 'border-[#2dd4bf]/45 bg-[#081719]/95'
+                : 'border-rose-500/40 bg-[#180d10]/95'
+            }`}
+          >
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  stolenAlert.isRaceChallenge
+                    ? 'bg-[#2dd4bf]/20 text-[#2dd4bf]'
+                    : 'bg-rose-500/20 text-rose-400'
+                }`}
+              >
                 <ShieldAlert className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
-                  Territory Stolen!
+                <p
+                  className={`text-xs font-extrabold uppercase tracking-wider ${
+                    stolenAlert.isRaceChallenge ? 'text-[#2dd4bf]' : 'text-rose-300'
+                  }`}
+                >
+                  {stolenAlert.title || 'Territory Stolen!'}
                 </p>
                 <p className="text-xs text-white leading-snug">{stolenAlert.message}</p>
                 <div className="flex items-center gap-2">
                   <Link
                     href={stolenAlert.url}
                     onClick={() => setStolenAlert(null)}
-                    className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 px-3 py-1 text-[11px] font-bold text-white"
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold ${
+                      stolenAlert.isRaceChallenge
+                        ? 'bg-[#2dd4bf] text-[#071011]'
+                        : 'bg-gradient-to-r from-rose-500 to-amber-500 text-white'
+                    }`}
                   >
                     <Navigation className="h-3 w-3" />
-                    Reclaim (2x XP)
+                    {stolenAlert.isRaceChallenge ? 'Accept & Race' : 'Reclaim (2x XP)'}
                   </Link>
                   <button
                     type="button"

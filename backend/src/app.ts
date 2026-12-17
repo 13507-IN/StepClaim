@@ -7,6 +7,7 @@ import { apiRoutes } from './routes';
 import { initSocketServer } from './socket';
 import { disconnectRedis } from './config/redis';
 import { prisma, ensureBattlesAndPushSchema } from './config/database';
+import { PushService } from './services/push.service';
 
 /**
  * Main application bootstrapping.
@@ -90,6 +91,12 @@ async function bootstrap(): Promise<void> {
     await fastify.listen({ port, host });
     console.log(`🚀 Server listening on http://localhost:${port}`);
     console.log(`🩺 Health check URL: http://localhost:${port}/health`);
+
+    const pushService = new PushService();
+    const stopMotivationScheduler = pushService.startMotivationScheduler();
+    fastify.addHook('onClose', async () => {
+      stopMotivationScheduler();
+    });
   } catch (error) {
     fastify.log.error(error);
     process.exit(1);

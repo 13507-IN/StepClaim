@@ -8,7 +8,7 @@
   "background_color": "#0a0d0f",
   "theme_color": "#0a0d0f",
   "orientation": "portrait-primary",
-  "start_url": "/",
+  "start_url": "/run",
   "scope": "/",
   "categories": ["fitness", "games", "navigation"],
   "icons": [

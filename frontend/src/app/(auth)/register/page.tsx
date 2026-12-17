@@ -58,7 +58,7 @@ export default function RegisterPage() {
     const validHeight = Math.max(120, Math.min(240, Number(height) || 175));
     const validWeight = Math.max(30, Math.min(250, Number(weight) || 70));
     updateBodyProfile(validHeight, validWeight);
-    router.push('/dashboard');
+    router.push('/run');
   };
 
   const strideMeters = calculateStepLength(height, 'WALKING');
@@ -217,7 +217,7 @@ export default function RegisterPage() {
               <button
                 onClick={() => {
                   updateBodyProfile(175, 70);
-                  router.push('/dashboard');
+                  router.push('/run');
                 }}
                 className="w-full text-xs text-gray-400 hover:text-gray-200 text-center py-1 transition-colors"
               >

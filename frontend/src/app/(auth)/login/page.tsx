@@ -36,7 +36,7 @@ export default function LoginPage() {
       const response = await authService.login(data);
       if (response.success && response.data) {
         setAuth(response.data.user, response.data.accessToken, response.data.refreshToken);
-        router.push('/dashboard');
+        router.push('/run');
       } else {
         setError(response.message || 'Login failed');
       }

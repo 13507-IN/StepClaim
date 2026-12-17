@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Activity, Flame, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TerritoryBattleFeed } from '@/components/battles/territory-battle-feed';
+import { RaceChallengePanel } from '@/components/battles/race-challenge-panel';
 
 export default function BattlesPage() {
   return (
@@ -41,7 +42,14 @@ export default function BattlesPage() {
         </div>
       </div>
 
-      <TerritoryBattleFeed limit={40} />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <TerritoryBattleFeed limit={40} />
+        </div>
+        <div className="lg:col-span-1">
+          <RaceChallengePanel />
+        </div>
+      </div>
     </div>
   );
 }

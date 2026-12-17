@@ -105,7 +105,14 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const isStolen = payload?.data?.type === 'TERRITORY_STOLEN';
+  const notifType = payload?.data?.type;
+  const actions =
+    notifType === 'TERRITORY_STOLEN'
+      ? [{ action: 'reclaim', title: 'Reclaim for 2x XP' }]
+      : notifType === 'RACE_CHALLENGE' || notifType === 'RACE_MOTIVATION'
+        ? [{ action: 'race', title: 'Start Live Run' }]
+        : [];
+
   const options = {
     body: payload.body,
     icon: '/icon-192x192.png',
@@ -117,9 +124,7 @@ self.addEventListener('push', (event) => {
       ...(payload.data || {}),
       url: payload.url,
     },
-    actions: isStolen
-      ? [{ action: 'reclaim', title: 'Reclaim for 2x XP' }]
-      : [],
+    actions,
   };
 
   event.waitUntil(self.registration.showNotification(payload.title, options));

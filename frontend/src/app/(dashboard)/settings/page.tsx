@@ -5,11 +5,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { useUserStore, calculateStepLength } from '@/store/useUserStore';
 import { BodyProfileModal } from '@/components/profile/body-profile-modal';
-import { Footprints, Ruler, Weight, Sparkles } from 'lucide-react';
+import { Footprints, Ruler, Weight, Sparkles, Smartphone, Download, CheckCircle2, Share } from 'lucide-react';
+import { usePWAInstall } from '@/hooks/usePWAInstall';
 
 export default function SettingsPage() {
   const user = useUserStore((state) => state.user);
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
+  const { canInstall, isStandalone, isIOS, promptInstall } = usePWAInstall();
 
   if (!user) {
     return <div className="p-6 text-center">Loading settings...</div>;
@@ -75,6 +77,43 @@ export default function SettingsPage() {
               </div>
             </div>
           </CardContent>
+        </Card>
+
+        {/* PWA Install Card */}
+        <Card className="glass-panel">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Smartphone className="w-5 h-5 text-[var(--color-primary)]" />
+                Install Mobile App (PWA)
+              </CardTitle>
+              <CardDescription>
+                Install StepClaim on your home screen for fullscreen GPS tracking and faster startup.
+              </CardDescription>
+            </div>
+            {isStandalone ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                <CheckCircle2 className="w-4 h-4" />
+                Installed
+              </span>
+            ) : canInstall ? (
+              <Button
+                onClick={() => void promptInstall()}
+                className="bg-[var(--color-primary)] text-black font-bold hover:bg-[var(--color-primary)]/90 text-xs rounded-xl"
+              >
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Install App
+              </Button>
+            ) : isIOS ? (
+              <span className="text-xs text-[#a4b1b3] flex items-center gap-1">
+                Tap <Share className="w-3.5 h-3.5 text-[var(--color-primary)]" /> then Add to Home Screen
+              </span>
+            ) : (
+              <span className="text-xs text-[#949494]">
+                Use your browser menu to install
+              </span>
+            )}
+          </CardHeader>
         </Card>
 
         <Card className="glass-panel">

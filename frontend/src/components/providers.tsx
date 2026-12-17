@@ -2,6 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
+import { PwaRegister } from '@/components/pwa/pwa-register';
+import { InstallPrompt } from '@/components/pwa/install-prompt';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({
@@ -15,7 +17,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <PwaRegister />
       {children}
+      <InstallPrompt />
     </QueryClientProvider>
   );
 }

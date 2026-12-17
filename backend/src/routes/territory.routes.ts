@@ -22,5 +22,11 @@ export async function territoryRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Fetch territory capture stats
   fastify.get('/stats', controller.stats);
+
+  // Territory Battle Feed (steals, reclaims, claims)
+  fastify.get('/battles', controller.battles);
+
+  // Active 2x XP reclaim bounties for stolen home hexes
+  fastify.get('/bounties', controller.bounties);
 }
 export default territoryRoutes;

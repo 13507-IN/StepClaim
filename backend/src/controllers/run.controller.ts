@@ -120,6 +120,7 @@ export class RunController {
         duration: run.duration,
         averageSpeed: run.averageSpeed,
         xpGained: run.xpGained,
+        capturedHexes: run.capturedHexes || [],
         username: run.user.username,
         userLevel: run.user.level,
         locations: run.locations,

@@ -5,13 +5,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { useUserStore, calculateStepLength } from '@/store/useUserStore';
 import { BodyProfileModal } from '@/components/profile/body-profile-modal';
-import { Footprints, Ruler, Weight, Sparkles, Smartphone, Download, CheckCircle2, Share } from 'lucide-react';
+import { Footprints, Ruler, Weight, Sparkles, Smartphone, Download, CheckCircle2, Share, Bell, BellOff, BellRing } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 
 export default function SettingsPage() {
   const user = useUserStore((state) => state.user);
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
   const { canInstall, isStandalone, isIOS, promptInstall } = usePWAInstall();
+  const {
+    isSupported: pushSupported,
+    isSubscribed: pushSubscribed,
+    permission: pushPermission,
+    loading: pushLoading,
+    error: pushError,
+    subscribe: subscribePush,
+    unsubscribe: unsubscribePush,
+    sendTestPush,
+  } = usePushNotifications();
+  const [testSent, setTestSent] = useState(false);
 
   if (!user) {
     return <div className="p-6 text-center">Loading settings...</div>;
@@ -77,6 +89,72 @@ export default function SettingsPage() {
               </div>
             </div>
           </CardContent>
+        </Card>
+
+        {/* Territory Push Alerts Card */}
+        <Card className="glass-panel">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <BellRing className="w-5 h-5 text-amber-400" />
+                Stolen Territory Push Alerts
+              </CardTitle>
+              <CardDescription>
+                Get instant alerts when a rival steals your home hex so you can reclaim it for 2x XP.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              {!pushSupported ? (
+                <span className="text-xs text-[#949494]">Not supported in this browser</span>
+              ) : pushSubscribed ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pushLoading}
+                    onClick={async () => {
+                      const ok = await sendTestPush();
+                      if (ok) {
+                        setTestSent(true);
+                        setTimeout(() => setTestSent(false), 3000);
+                      }
+                    }}
+                    className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs rounded-xl"
+                  >
+                    <BellRing className="w-3.5 h-3.5 mr-1.5" />
+                    {testSent ? 'Test Sent!' : 'Send Test'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pushLoading}
+                    onClick={() => void unsubscribePush()}
+                    className="border-white/10 text-xs rounded-xl"
+                  >
+                    <BellOff className="w-3.5 h-3.5 mr-1.5" />
+                    Mute
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={pushLoading}
+                  onClick={() => void subscribePush()}
+                  className="bg-[var(--color-primary)] text-black font-bold hover:bg-[var(--color-primary)]/90 text-xs rounded-xl"
+                >
+                  <Bell className="w-3.5 h-3.5 mr-1.5" />
+                  {pushLoading ? 'Enabling…' : 'Enable Push Alerts'}
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          {(pushError || pushPermission === 'denied') && (
+            <CardContent className="pt-0">
+              <p className="text-xs text-amber-300">
+                {pushError || 'Notifications are blocked in your browser site settings.'}
+              </p>
+            </CardContent>
+          )}
         </Card>
 
         {/* PWA Install Card */}

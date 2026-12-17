@@ -32,6 +32,7 @@ export interface RunLocation {
 
 export interface RunDetailItem extends RunHistoryItem {
   averageSpeed: number;
+  capturedHexes?: string[];
   locations: RunLocation[];
 }
 
@@ -43,6 +44,7 @@ export interface PublicRunDetailItem {
   duration: number;
   averageSpeed: number;
   xpGained: number;
+  capturedHexes?: string[];
   username: string;
   userLevel: number;
   userHeight?: number | null;

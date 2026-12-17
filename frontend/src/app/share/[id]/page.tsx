@@ -11,6 +11,7 @@ import { refineRoutePolyline } from '@/lib/gpsFilter';
 import { calculateDistance } from '@/lib/utils';
 import { calculateSteps, calculateCalories } from '@/store/useUserStore';
 import { ShareRouteModal } from '@/components/run/share-route-modal';
+import { CaptureReplayPlayer } from '@/components/run/capture-replay-player';
 import {
   Clock,
   Flame,
@@ -21,6 +22,8 @@ import {
   Route,
   Share2,
   Calendar,
+  Film,
+  Map as MapIcon,
 } from 'lucide-react';
 
 export default function PublicSharedRunPage() {
@@ -31,6 +34,7 @@ export default function PublicSharedRunPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'replay' | 'map'>('replay');
 
   useEffect(() => {
     if (!runId) return;
@@ -198,16 +202,69 @@ export default function PublicSharedRunPage() {
           </Button>
         </div>
 
-        {/* Interactive Route Map */}
-        <div className="h-[300px] sm:h-[440px] w-full rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
-          <DynamicMap
-            center={mapCenter}
-            interactive={true}
-            routePath={routePath}
-            username={run.username}
-            trackColor="#2dd4bf"
-            fitRouteBounds={true}
-          />
+        {/* Interactive Capture Replay & Map Switcher */}
+        <div className="space-y-3">
+          <div className="inline-flex rounded-xl bg-black/40 p-1 border border-white/10">
+            <button
+              type="button"
+              onClick={() => setViewMode('replay')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'replay'
+                  ? 'bg-[#2dd4bf] text-[#071011]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Capture Replay
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'map'
+                  ? 'bg-[#2dd4bf] text-[#071011]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              Interactive Map
+            </button>
+          </div>
+
+          {viewMode === 'replay' ? (
+            <div className="max-w-sm mx-auto">
+              <CaptureReplayPlayer
+                stats={{
+                  runId: run.id,
+                  title,
+                  username: run.username,
+                  dateLabel,
+                  distanceKm: run.distance,
+                  steps,
+                  durationText,
+                  paceText,
+                  calories,
+                  routePath,
+                  capturedHexes: run.capturedHexes,
+                  xpGained: run.xpGained,
+                }}
+                format="post"
+                autoPlay={true}
+              />
+            </div>
+          ) : (
+            <div className="h-[300px] sm:h-[440px] w-full rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+              <DynamicMap
+                center={mapCenter}
+                interactive={true}
+                routePath={routePath}
+                username={run.username}
+                capturedTerritories={run.capturedHexes || []}
+                trackColor="#2dd4bf"
+                fitRouteBounds={true}
+              />
+            </div>
+          )}
         </div>
 
         {/* Telemetry Grid */}
@@ -301,6 +358,8 @@ export default function PublicSharedRunPage() {
           paceText,
           calories,
           routePath,
+          capturedHexes: run.capturedHexes,
+          xpGained: run.xpGained,
         }}
       />
     </div>

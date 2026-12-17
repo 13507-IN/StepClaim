@@ -122,6 +122,13 @@ export class RunService {
         Array.from(cellsToClaim),
       );
       capturedTerritories = batchCapture.capturedGridIds;
+
+      // Persist all path/enclosed H3 cells touched during this run for Capture Replay
+      const allRunHexes = Array.from(cellsToClaim).slice(0, 600);
+      await prisma.run.update({
+        where: { id: runId },
+        data: { capturedHexes: allRunHexes },
+      });
     }
 
     // Update user cumulative statistics in KM

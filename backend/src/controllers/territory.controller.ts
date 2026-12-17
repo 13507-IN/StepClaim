@@ -79,4 +79,52 @@ export class TerritoryController {
       reply.status(500).send(errorResponse(error.message));
     }
   };
+
+  /**
+   * Get Territory Battle Feed (steals, reclaims, neutral claims).
+   */
+  battles = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    try {
+      const userId = request.user?.userId;
+      if (!userId) {
+        reply.status(401).send(errorResponse('Unauthorized'));
+        return;
+      }
+
+      const { filter = 'all', limit = '30' } = request.query as {
+        filter?: 'all' | 'mine' | 'bounties';
+        limit?: string;
+      };
+      const safeFilter =
+        filter === 'mine' || filter === 'bounties' ? filter : 'all';
+      const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 30, 1), 60);
+
+      const items = await this.territoryService.getBattleFeed(
+        userId,
+        safeFilter,
+        parsedLimit,
+      );
+      reply.status(200).send(successResponse(items, 'Territory battle feed retrieved'));
+    } catch (error: any) {
+      reply.status(500).send(errorResponse(error.message));
+    }
+  };
+
+  /**
+   * Get active 2x XP Reclaim Bounties (hexes stolen from current user).
+   */
+  bounties = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    try {
+      const userId = request.user?.userId;
+      if (!userId) {
+        reply.status(401).send(errorResponse('Unauthorized'));
+        return;
+      }
+
+      const items = await this.territoryService.getActiveBounties(userId);
+      reply.status(200).send(successResponse(items, 'Active reclaim bounties retrieved'));
+    } catch (error: any) {
+      reply.status(500).send(errorResponse(error.message));
+    }
+  };
 }

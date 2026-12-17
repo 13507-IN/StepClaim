@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints, Share2 } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints, Share2, Film, Map as MapIcon } from 'lucide-react';
 import { runService, RunDetailItem } from '@/services/run.api';
 import { territoryService } from '@/services/territory.api';
 import { useUserStore, calculateSteps, calculateCalories } from '@/store/useUserStore';
 import { calculateDistance } from '@/lib/utils';
 import { refineRoutePolyline } from '@/lib/gpsFilter';
 import { ShareRouteModal } from '@/components/run/share-route-modal';
+import { CaptureReplayPlayer } from '@/components/run/capture-replay-player';
 
 export default function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -23,6 +24,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'map' | 'replay'>('map');
 
   useEffect(() => {
     async function loadData() {
@@ -215,17 +217,84 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
-      {/* Interactive Full Path Map */}
-      <div className="h-[300px] sm:h-[440px] w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 relative">
-        <DynamicMap 
-          center={mapCenter} 
-          interactive={true} 
-          routePath={routePath} 
-          username={currentUser?.username} 
-          capturedTerritories={capturedTerritories} 
-          trackColor="#2dd4bf"
-          fitRouteBounds={true}
-        />
+      {/* Interactive Full Path Map / Capture Replay Toggle */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex rounded-xl bg-black/40 p-1 border border-white/10">
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'map'
+                  ? 'bg-[#2dd4bf] text-[#071011]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              Live Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('replay')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'replay'
+                  ? 'bg-[#2dd4bf] text-[#071011]'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Capture Replay
+            </button>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShareOpen(true)}
+            className="rounded-xl border-[#2dd4bf]/35 bg-[#2dd4bf]/10 hover:bg-[#2dd4bf]/20 text-[#2dd4bf] text-xs font-bold"
+          >
+            <Share2 className="w-3.5 h-3.5 mr-1.5" />
+            Export Story / Card
+          </Button>
+        </div>
+
+        {viewMode === 'map' ? (
+          <div className="h-[300px] sm:h-[440px] w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 relative">
+            <DynamicMap
+              center={mapCenter}
+              interactive={true}
+              routePath={routePath}
+              username={currentUser?.username}
+              capturedTerritories={
+                run.capturedHexes && run.capturedHexes.length > 0
+                  ? run.capturedHexes
+                  : capturedTerritories
+              }
+              trackColor="#2dd4bf"
+              fitRouteBounds={true}
+            />
+          </div>
+        ) : (
+          <div className="max-w-sm mx-auto">
+            <CaptureReplayPlayer
+              stats={{
+                runId: run.id,
+                title: activityTitle,
+                username: currentUser?.username || 'Runner',
+                dateLabel,
+                distanceKm: run.distance,
+                steps: runSteps,
+                durationText: formatDuration(run.duration),
+                paceText: avgPaceString(),
+                calories: runCalories,
+                routePath,
+                capturedHexes: run.capturedHexes,
+                xpGained: run.xpGained,
+              }}
+              format="post"
+              autoPlay={true}
+            />
+          </div>
+        )}
       </div>
 
       {/* Stat Summaries Grid */}
@@ -338,6 +407,8 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           paceText: avgPaceString(),
           calories: runCalories,
           routePath,
+          capturedHexes: run.capturedHexes,
+          xpGained: run.xpGained,
         }}
       />
     </div>

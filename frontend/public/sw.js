@@ -79,3 +79,72 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// ─── Web Push Notifications (Stolen Hex & Battle Alerts) ──────────────────────
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'StepClaim Alert',
+    body: 'New territory activity detected!',
+    tag: 'stepclaim-alert',
+    url: '/battles',
+    data: {},
+  };
+
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = {
+        ...payload,
+        ...parsed,
+        url: parsed?.url || parsed?.data?.url || '/battles',
+      };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text();
+    }
+  }
+
+  const isStolen = payload?.data?.type === 'TERRITORY_STOLEN';
+  const options = {
+    body: payload.body,
+    icon: '/icon-192x192.png',
+    badge: '/icon-192x192.png',
+    tag: payload.tag,
+    renotify: true,
+    vibrate: [200, 100, 200],
+    data: {
+      ...(payload.data || {}),
+      url: payload.url,
+    },
+    actions: isStolen
+      ? [{ action: 'reclaim', title: 'Reclaim for 2x XP' }]
+      : [],
+  };
+
+  event.waitUntil(self.registration.showNotification(payload.title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetPath = event.notification?.data?.url || '/battles';
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            if ('navigate' in client) {
+              client.navigate(targetUrl).catch(() => {});
+            }
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      })
+  );
+});

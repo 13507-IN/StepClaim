@@ -31,6 +31,11 @@ export function registerSocketHandlers(socket: Socket): void {
   const userId = socket.data.userId;
   const username = socket.data.username;
 
+  // Join personal notification room so rival territory steal alerts reach this player immediately
+  if (userId) {
+    socket.join(`user:${userId}`);
+  }
+
   // Active track user's current spatial H3 room to optimize socket broadcasts
   let currentParentCellRoom: string | null = null;
 
@@ -148,7 +153,9 @@ export function registerSocketHandlers(socket: Socket): void {
             gridIds: cap.gridIds ?? (cap.gridId ? [cap.gridId] : []),
             ownerId: userId,
             username: username,
-            status: cap.status, // 'claimed' or 'recaptured'
+            status: cap.status, // 'claimed', 'recaptured', or 'reclaimed'
+            reclaimedCount: cap.reclaimedCount ?? 0,
+            xpGained: cap.xpGained ?? 0,
           });
 
           // Fetch fresh user data to push stats back

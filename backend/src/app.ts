@@ -6,7 +6,7 @@ import { corsOrigins, env } from './config/env';
 import { apiRoutes } from './routes';
 import { initSocketServer } from './socket';
 import { disconnectRedis } from './config/redis';
-import { prisma } from './config/database';
+import { prisma, ensureBattlesAndPushSchema } from './config/database';
 
 /**
  * Main application bootstrapping.
@@ -15,6 +15,7 @@ async function bootstrap(): Promise<void> {
   // Test Database Connection on startup
   try {
     await prisma.$connect();
+    await ensureBattlesAndPushSchema();
     console.log('✅ PostgreSQL (Supabase) Database: connected successfully');
   } catch (dbError: any) {
     console.error('❌ PostgreSQL Database connection error:', dbError.message);

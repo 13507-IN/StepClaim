@@ -49,6 +49,7 @@ export class RunRepository {
         duration: true,
         averageSpeed: true,
         xpGained: true,
+        capturedHexes: true,
         user: {
           select: {
             username: true,

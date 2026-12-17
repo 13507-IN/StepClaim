@@ -21,12 +21,19 @@ const MapUpdater = dynamic(
 import { cellToBoundary } from 'h3-js';
 import { calculateDistance } from '@/lib/utils';
 
+export interface BountyTerritory {
+  gridId: string;
+  sectorName?: string;
+  stolenBy?: string;
+}
+
 interface DynamicMapProps {
   center: [number, number];
   interactive?: boolean;
   routePath?: [number, number][];
   username?: string;
   capturedTerritories?: string[];
+  bountyTerritories?: BountyTerritory[];
   trackColor?: string;
   accuracy?: number;
   fitRouteBounds?: boolean;
@@ -38,6 +45,7 @@ export function DynamicMap({
   routePath = [], 
   username, 
   capturedTerritories = [],
+  bountyTerritories = [],
   trackColor = '#2dd4bf', // StepClaim Electric Teal
   accuracy = 25,
   fitRouteBounds = false,
@@ -139,6 +147,36 @@ export function DynamicMap({
                   opacity: 0.85
                 }}
               />
+            );
+          } catch {
+            return null;
+          }
+        })}
+
+        {/* Render stolen home hexes (2x XP Reclaim Bounties) */}
+        {bountyTerritories.map((bounty) => {
+          try {
+            const boundary = cellToBoundary(bounty.gridId);
+            return (
+              <Polygon
+                key={`bounty-${bounty.gridId}`}
+                positions={boundary}
+                pathOptions={{
+                  color: '#f43f5e',
+                  weight: 2.5,
+                  fillColor: '#f59e0b',
+                  fillOpacity: 0.34,
+                  opacity: 0.95,
+                  dashArray: '5, 5',
+                }}
+              >
+                <Tooltip sticky>
+                  <span className="font-bold">
+                    2x XP Reclaim Target{bounty.sectorName ? ` • ${bounty.sectorName}` : ''}
+                    {bounty.stolenBy ? ` (taken by ${bounty.stolenBy})` : ''}
+                  </span>
+                </Tooltip>
+              </Polygon>
             );
           } catch {
             return null;

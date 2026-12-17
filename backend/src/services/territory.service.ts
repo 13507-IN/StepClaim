@@ -2,6 +2,8 @@ import * as h3 from 'h3-js';
 import { TerritoryRepository } from '../repositories/territory.repository.js';
 import { UserRepository } from '../repositories/user.repository.js';
 import { GamificationService } from './gamification.service.js';
+import { PushService } from './push.service.js';
+import { resolveSectorName } from './sector.service.js';
 import { redis } from '../config/redis.js';
 import { H3_RESOLUTION, ANTI_CHEAT, XP_RATES } from '../config/constants.js';
 import { Territory } from '@prisma/client';
@@ -19,6 +21,7 @@ export class TerritoryService {
   private territoryRepo = new TerritoryRepository();
   private userRepo = new UserRepository();
   private gamificationService = new GamificationService();
+  private pushService = new PushService();
 
   /**
    * Translate GPS coordinates to H3 resolution 9 cell index ID.
@@ -166,11 +169,12 @@ export class TerritoryService {
     captured: boolean;
     capturedGridIds: string[];
     xpGained: number;
-    status: 'claimed' | 'recaptured' | 'already_owned' | 'error';
+    reclaimedCount: number;
+    status: 'claimed' | 'recaptured' | 'reclaimed' | 'already_owned' | 'error';
   }> {
     const gridIds = Array.from(new Set(rawGridIds.filter(Boolean)));
     if (gridIds.length === 0) {
-      return { captured: false, capturedGridIds: [], xpGained: 0, status: 'already_owned' };
+      return { captured: false, capturedGridIds: [], xpGained: 0, reclaimedCount: 0, status: 'already_owned' };
     }
 
     // Fast-path single cell through captureTerritory for identical single-hex semantics
@@ -182,7 +186,15 @@ export class TerritoryService {
           captured: single.captured,
           capturedGridIds: single.captured ? [single.gridId] : [],
           xpGained: single.xpGained ?? 0,
-          status: single.status === 'recaptured' ? 'recaptured' : single.captured ? 'claimed' : 'already_owned',
+          reclaimedCount: single.status === 'reclaimed' ? 1 : 0,
+          status:
+            single.status === 'reclaimed'
+              ? 'reclaimed'
+              : single.status === 'recaptured'
+                ? 'recaptured'
+                : single.captured
+                  ? 'claimed'
+                  : 'already_owned',
         };
       } catch {
         // Fall through to batch path
@@ -203,6 +215,7 @@ export class TerritoryService {
         const existingMap = new Map(existing.map((t) => [t.gridId, t]));
         const newGridIds: string[] = [];
         const recaptureGridIds: string[] = [];
+        const stolenList: { gridId: string; previousOwnerId: string }[] = [];
         const decrementsByOwner = new Map<string, number>();
 
         for (const gId of gridIds) {
@@ -213,8 +226,41 @@ export class TerritoryService {
             recaptureGridIds.push(gId);
             if (cur.ownerId) {
               decrementsByOwner.set(cur.ownerId, (decrementsByOwner.get(cur.ownerId) ?? 0) + 1);
+              stolenList.push({ gridId: gId, previousOwnerId: cur.ownerId });
             }
           }
+        }
+
+        // Check which recaptured hexes qualify for a 2x XP Reclaim Bounty
+        const activeBounties =
+          recaptureGridIds.length > 0
+            ? await tx.territoryBattle.findMany({
+                where: {
+                  gridId: { in: recaptureGridIds },
+                  defenderId: userId,
+                  bountyActive: true,
+                },
+                select: { id: true, gridId: true },
+              })
+            : [];
+        const reclaimedGridSet = new Set(activeBounties.map((b) => b.gridId));
+
+        if (activeBounties.length > 0) {
+          await tx.territoryBattle.updateMany({
+            where: { id: { in: activeBounties.map((b) => b.id) } },
+            data: { bountyActive: false, reclaimedAt: now },
+          });
+        }
+
+        // Clear any older active bounties on hexes now taken over by a new attacker
+        if (recaptureGridIds.length > 0) {
+          await tx.territoryBattle.updateMany({
+            where: {
+              gridId: { in: recaptureGridIds },
+              bountyActive: true,
+            },
+            data: { bountyActive: false },
+          });
         }
 
         if (newGridIds.length > 0) {
@@ -259,29 +305,45 @@ export class TerritoryService {
 
         return {
           capturedIds,
+          newGridIds,
+          stolenList,
+          reclaimedGridSet,
           hadRecapture: recaptureGridIds.length > 0,
         };
       });
 
-      const { capturedIds, hadRecapture } = batchResult;
+      const { capturedIds, newGridIds, stolenList, reclaimedGridSet, hadRecapture } = batchResult;
       if (capturedIds.length === 0) {
-        return { captured: false, capturedGridIds: [], xpGained: 0, status: 'already_owned' };
+        return { captured: false, capturedGridIds: [], xpGained: 0, reclaimedCount: 0, status: 'already_owned' };
       }
 
-      // Award Capture XP (capped per batch to prevent astronomical XP overflow on multi-res loops)
-      const xpGained = Math.min(capturedIds.length, 25) * XP_RATES.TERRITORY_CAPTURE;
+      const reclaimedCount = reclaimedGridSet.size;
+      const cappedTotal = Math.min(capturedIds.length, 25);
+      const cappedReclaimed = Math.min(reclaimedCount, cappedTotal);
+      // Reclaimed hexes earn 2x XP (200 XP each instead of 100 XP)
+      const xpGained = (cappedTotal + cappedReclaimed) * XP_RATES.TERRITORY_CAPTURE;
+
       await this.gamificationService.awardXP(userId, xpGained, 'CAPTURE', 0);
       await this.gamificationService.checkBadgeEligibility(userId);
+
+      // Record Territory Battles + send stolen-hex Web Push / Socket alerts asynchronously
+      void this.recordBattlesAndNotify({
+        attackerId: userId,
+        newGridIds,
+        stolenList,
+        reclaimedGridSet,
+      });
 
       return {
         captured: true,
         capturedGridIds: capturedIds,
         xpGained,
-        status: hadRecapture ? 'recaptured' : 'claimed',
+        reclaimedCount,
+        status: reclaimedCount > 0 ? 'reclaimed' : hadRecapture ? 'recaptured' : 'claimed',
       };
     } catch (error) {
       console.error('Error in captureTerritoryBatch:', error);
-      return { captured: false, capturedGridIds: [], xpGained: 0, status: 'error' };
+      return { captured: false, capturedGridIds: [], xpGained: 0, reclaimedCount: 0, status: 'error' };
     }
   }
 
@@ -305,7 +367,7 @@ export class TerritoryService {
   ): Promise<{
     captured: boolean;
     gridId: string;
-    status: 'claimed' | 'recaptured' | 'cooldown' | 'already_owned' | 'error';
+    status: 'claimed' | 'recaptured' | 'reclaimed' | 'cooldown' | 'already_owned' | 'error';
     cooldownRemaining?: number;
     xpGained?: number;
     territory?: Territory;
@@ -407,6 +469,31 @@ export class TerritoryService {
             };
           }
 
+          const activeBounty = previousOwnerId
+            ? await tx.territoryBattle.findFirst({
+                where: {
+                  gridId,
+                  defenderId: userId,
+                  bountyActive: true,
+                },
+                select: { id: true },
+              })
+            : null;
+
+          if (activeBounty) {
+            await tx.territoryBattle.update({
+              where: { id: activeBounty.id },
+              data: { bountyActive: false, reclaimedAt: now },
+            });
+          }
+
+          if (previousOwnerId) {
+            await tx.territoryBattle.updateMany({
+              where: { gridId, bountyActive: true },
+              data: { bountyActive: false },
+            });
+          }
+
           const territory = await tx.territory.upsert({
             where: { gridId },
             update: {
@@ -439,7 +526,12 @@ export class TerritoryService {
           return {
             territory,
             previousOwnerId,
-            status: previousOwnerId ? 'recaptured' as const : 'claimed' as const,
+            isReclaim: Boolean(activeBounty),
+            status: activeBounty
+              ? ('reclaimed' as const)
+              : previousOwnerId
+                ? ('recaptured' as const)
+                : ('claimed' as const),
             cooldownRemaining: undefined,
           };
         });
@@ -477,8 +569,10 @@ export class TerritoryService {
             console.warn('Failed to cache territory cooldown:', error);
           });
 
-        // Award Capture XP (100 XP) using gamification service
-        const xpGained = XP_RATES.TERRITORY_CAPTURE;
+        // Award Capture XP (2x XP if reclaiming a stolen home hex!)
+        const xpGained = capture.isReclaim
+          ? XP_RATES.TERRITORY_CAPTURE * 2
+          : XP_RATES.TERRITORY_CAPTURE;
         await this.gamificationService.awardXP(userId, xpGained, 'CAPTURE', 0);
 
         // Trigger user badges eligibility check
@@ -486,6 +580,13 @@ export class TerritoryService {
         if (capture.previousOwnerId) {
           await this.gamificationService.checkBadgeEligibility(capture.previousOwnerId);
         }
+
+        void this.recordBattlesAndNotify({
+          attackerId: userId,
+          newGridIds: capture.previousOwnerId ? [] : [gridId],
+          stolenList: capture.previousOwnerId ? [{ gridId, previousOwnerId: capture.previousOwnerId }] : [],
+          reclaimedGridSet: capture.isReclaim ? new Set([gridId]) : new Set<string>(),
+        });
 
         return {
           captured: true,
@@ -601,5 +702,204 @@ export class TerritoryService {
       console.error('Error getting nearby territories:', error);
       return [];
     }
+  }
+
+  /**
+   * Persist TerritoryBattle events (CLAIMED / STOLEN / RECLAIMED) and dispatch
+   * real-time Web Push + Socket.IO notifications to affected defenders.
+   */
+  private async recordBattlesAndNotify(params: {
+    attackerId: string;
+    newGridIds: string[];
+    stolenList: { gridId: string; previousOwnerId: string }[];
+    reclaimedGridSet: Set<string>;
+  }): Promise<void> {
+    const { attackerId, newGridIds, stolenList, reclaimedGridSet } = params;
+    try {
+      const prisma = (await import('../config/database.js')).prisma;
+      const attacker = await prisma.user.findUnique({
+        where: { id: attackerId },
+        select: { username: true },
+      });
+      const attackerUsername = attacker?.username || 'A rival';
+
+      // Resolve sector name once per representative cell so we don't spam Nominatim
+      const sampleGrid = stolenList[0]?.gridId || newGridIds[0];
+      const primarySector = sampleGrid ? await resolveSectorName(sampleGrid) : 'Unknown Sector';
+
+      const battleRows: {
+        gridId: string;
+        attackerId: string;
+        defenderId: string | null;
+        action: 'CLAIMED' | 'STOLEN' | 'RECLAIMED';
+        xpAwarded: number;
+        bountyActive: boolean;
+        sectorName: string;
+      }[] = [];
+
+      // Log all PvP steal / reclaim battles
+      for (const item of stolenList) {
+        const isReclaim = reclaimedGridSet.has(item.gridId);
+        battleRows.push({
+          gridId: item.gridId,
+          attackerId,
+          defenderId: item.previousOwnerId,
+          action: isReclaim ? 'RECLAIMED' : 'STOLEN',
+          xpAwarded: isReclaim ? XP_RATES.TERRITORY_CAPTURE * 2 : XP_RATES.TERRITORY_CAPTURE,
+          bountyActive: true,
+          sectorName: primarySector,
+        });
+      }
+
+      // Log up to 5 neutral claims per batch so large loop captures don't flood the feed
+      for (const gId of newGridIds.slice(0, 5)) {
+        battleRows.push({
+          gridId: gId,
+          attackerId,
+          defenderId: null,
+          action: 'CLAIMED',
+          xpAwarded: XP_RATES.TERRITORY_CAPTURE,
+          bountyActive: false,
+          sectorName: primarySector,
+        });
+      }
+
+      if (battleRows.length > 0) {
+        await prisma.territoryBattle.createMany({ data: battleRows });
+      }
+
+      // Notify each victim (grouped per defenderId in this batch)
+      const byDefender = new Map<string, { firstGridId: string; count: number }>();
+      for (const item of stolenList) {
+        const existing = byDefender.get(item.previousOwnerId);
+        if (!existing) {
+          byDefender.set(item.previousOwnerId, { firstGridId: item.gridId, count: 1 });
+        } else {
+          existing.count += 1;
+        }
+      }
+
+      await Promise.all(
+        Array.from(byDefender.entries()).map(([defenderId, info]) =>
+          this.pushService.notifyTerritoryStolen({
+            defenderId,
+            attackerId,
+            attackerUsername,
+            gridId: info.firstGridId,
+            sectorName: primarySector,
+            hexCount: info.count,
+          }),
+        ),
+      );
+    } catch (error) {
+      console.warn('Failed to record territory battles or push alert:', error);
+    }
+  }
+
+  /**
+   * Fetch Territory Battle Feed items enriched with H3 geometry for mini-maps & reclaim jumps.
+   */
+  async getBattleFeed(
+    userId: string,
+    filter: 'all' | 'mine' | 'bounties' = 'all',
+    limit = 30,
+  ) {
+    const prisma = (await import('../config/database.js')).prisma;
+
+    const where =
+      filter === 'bounties'
+        ? { defenderId: userId, bountyActive: true }
+        : filter === 'mine'
+          ? { OR: [{ attackerId: userId }, { defenderId: userId }] }
+          : {};
+
+    const battles = await prisma.territoryBattle.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(limit, 1), 60),
+      include: {
+        attacker: {
+          select: { id: true, username: true, avatarUrl: true, level: true },
+        },
+        defender: {
+          select: { id: true, username: true, avatarUrl: true, level: true },
+        },
+      },
+    });
+
+    return battles.map((b) => {
+      let center: [number, number] | null = null;
+      if (typeof cellToLatLng === 'function') {
+        try {
+          center = cellToLatLng(b.gridId);
+        } catch {
+          center = null;
+        }
+      }
+      return {
+        id: b.id,
+        gridId: b.gridId,
+        action: b.action,
+        xpAwarded: b.xpAwarded,
+        bountyActive: b.bountyActive,
+        reclaimedAt: b.reclaimedAt,
+        sectorName: b.sectorName || `Sector ${b.gridId.slice(-5).toUpperCase()}`,
+        createdAt: b.createdAt,
+        attacker: b.attacker,
+        defender: b.defender,
+        center,
+        boundary: this.getHexagonBoundary(b.gridId),
+      };
+    });
+  }
+
+  /**
+   * Retrieve all active 2x XP Reclaim Bounties for the current user (hexes stolen from them).
+   */
+  async getActiveBounties(userId: string) {
+    const prisma = (await import('../config/database.js')).prisma;
+
+    const bounties = await prisma.territoryBattle.findMany({
+      where: {
+        defenderId: userId,
+        bountyActive: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: {
+        attacker: {
+          select: { id: true, username: true, avatarUrl: true, level: true },
+        },
+      },
+    });
+
+    // Deduplicate by gridId (keep latest steal)
+    const seen = new Set<string>();
+    const unique = bounties.filter((b) => {
+      if (seen.has(b.gridId)) return false;
+      seen.add(b.gridId);
+      return true;
+    });
+
+    return unique.map((b) => {
+      let center: [number, number] | null = null;
+      if (typeof cellToLatLng === 'function') {
+        try {
+          center = cellToLatLng(b.gridId);
+        } catch {
+          center = null;
+        }
+      }
+      return {
+        id: b.id,
+        gridId: b.gridId,
+        sectorName: b.sectorName || `Sector ${b.gridId.slice(-5).toUpperCase()}`,
+        stolenAt: b.createdAt,
+        stolenBy: b.attacker,
+        xpMultiplier: 2,
+        center,
+        boundary: this.getHexagonBoundary(b.gridId),
+      };
+    });
   }
 }

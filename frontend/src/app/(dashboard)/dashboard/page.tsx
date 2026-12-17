@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useUserStore, calculateSteps } from '@/store/useUserStore';
 import { runService, RunHistoryItem } from '@/services/run.api';
 import { territoryService, Territory } from '@/services/territory.api';
+import { TerritoryBattleFeed } from '@/components/battles/territory-battle-feed';
 
 type ActivityItem = 
   | { type: 'RUN'; data: RunHistoryItem; timestamp: Date }
@@ -152,8 +153,10 @@ export default function DashboardOverview() {
         </Card>
       </div>
 
-      {/* Recent Activity */}
-      <div className="grid grid-cols-1 gap-5">
+      {/* Territory Battle Feed & Recent Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <TerritoryBattleFeed compact limit={5} />
+
         <Card className="border-[#20282b] bg-[#121719]">
           <CardHeader className="flex-row items-center justify-between border-b border-[#20282b] pb-4">
             <div>

@@ -22,6 +22,8 @@ import {
 import { useSocket } from '@/hooks/useSocket';
 import { runService } from '@/services/run.api';
 import { authService } from '@/services/auth.api';
+import { cellToLatLng } from 'h3-js';
+import type { ReclaimBountyItem } from '@/services/territory.api';
 
 type ActivityType = 'WALKING' | 'RUNNING' | 'CYCLING';
 
@@ -46,19 +48,45 @@ export default function LiveRunPage() {
   const [startError, setStartError] = useState<string | null>(null);
 
   const [capturedTerritories, setCapturedTerritories] = useState<string[]>([]);
+  const [bounties, setBounties] = useState<ReclaimBountyItem[]>([]);
+  const [reclaimGridId, setReclaimGridId] = useState<string | null>(null);
+  const [focusTargetHex, setFocusTargetHex] = useState(false);
   const [isBodyModalOpen, setIsBodyModalOpen] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [milestoneBanner, setMilestoneBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const param = new URLSearchParams(window.location.search).get('reclaim');
+    if (param) {
+      setReclaimGridId(param);
+      setFocusTargetHex(true);
+    }
+  }, []);
 
   // Request GPS when component mounts
   const { location, error, loading: gpsLoading, signalQuality, permissionState, requestPermission, fixCount } = useGPS(true);
   const estimatedSpeedKmh = location ? location.speed : null;
   const lat = location?.latitude;
   const lng = location?.longitude;
-  const mapCenter: [number, number] = useMemo(
-    () => (lat !== undefined && lng !== undefined ? [lat, lng] : [28.6139, 77.2090]),
-    [lat, lng],
-  );
+
+  const reclaimCenter: [number, number] | null = useMemo(() => {
+    if (!reclaimGridId) return null;
+    try {
+      return cellToLatLng(reclaimGridId);
+    } catch {
+      return null;
+    }
+  }, [reclaimGridId]);
+
+  const mapCenter: [number, number] = useMemo(() => {
+    if (focusTargetHex && reclaimCenter) {
+      return reclaimCenter;
+    }
+    return lat !== undefined && lng !== undefined
+      ? [lat, lng]
+      : reclaimCenter || [28.6139, 77.2090];
+  }, [focusTargetHex, reclaimCenter, lat, lng]);
   
   // Athletic-grade 2D GPS Kalman & outlier smoother
   const gpsSmootherRef = useRef<GpsTrackSmoother>(new GpsTrackSmoother());
@@ -179,9 +207,13 @@ export default function LiveRunPage() {
     async function loadTerritories() {
       try {
         const { territoryService } = await import('@/services/territory.api');
-        const territories = await territoryService.getMyTerritories();
+        const [territories, activeBounties] = await Promise.all([
+          territoryService.getMyTerritories(),
+          territoryService.getActiveBounties().catch(() => []),
+        ]);
         if (!cancelled) {
           setCapturedTerritories(territories.map(t => t.gridId));
+          setBounties(activeBounties);
         }
       } catch (err) {
         if (!cancelled) {
@@ -199,7 +231,15 @@ export default function LiveRunPage() {
   useEffect(() => {
     if (!socket) return;
 
-    const handleTerritoryCaptured = (data: { gridId?: string; gridIds?: string[]; ownerId: string; username: string }) => {
+    const handleTerritoryCaptured = (data: {
+      gridId?: string;
+      gridIds?: string[];
+      ownerId: string;
+      username: string;
+      status?: string;
+      reclaimedCount?: number;
+      xpGained?: number;
+    }) => {
       const incoming = data.gridIds && data.gridIds.length > 0 ? data.gridIds : data.gridId ? [data.gridId] : [];
       if (incoming.length === 0) return;
       setCapturedTerritories((prev) => {
@@ -213,6 +253,27 @@ export default function LiveRunPage() {
         }
         return changed ? Array.from(merged) : prev;
       });
+
+      if (data.ownerId === user?.id) {
+        setBounties((prev) => prev.filter((b) => !incoming.includes(b.gridId)));
+        if (reclaimGridId && incoming.includes(reclaimGridId)) {
+          setReclaimGridId(null);
+          setFocusTargetHex(false);
+        }
+        if (data.status === 'reclaimed' || (data.reclaimedCount ?? 0) > 0) {
+          setMilestoneBanner(`Turf Reclaimed! 2x XP Bonus (+${data.xpGained || 200} XP)`);
+        }
+      }
+    };
+
+    const handleTerritoryStolen = async () => {
+      try {
+        const { territoryService } = await import('@/services/territory.api');
+        const activeBounties = await territoryService.getActiveBounties();
+        setBounties(activeBounties);
+      } catch {
+        // ignore refresh error
+      }
     };
 
     const handleLocationRejected = (data: { reason?: string }) => {
@@ -222,12 +283,14 @@ export default function LiveRunPage() {
     };
 
     socket.on('TERRITORY_CAPTURED', handleTerritoryCaptured);
+    socket.on('TERRITORY_STOLEN', handleTerritoryStolen);
     socket.on('LOCATION_REJECTED', handleLocationRejected);
     return () => {
       socket.off('TERRITORY_CAPTURED', handleTerritoryCaptured);
+      socket.off('TERRITORY_STOLEN', handleTerritoryStolen);
       socket.off('LOCATION_REJECTED', handleLocationRejected);
     };
-  }, [socket]);
+  }, [socket, user?.id, reclaimGridId]);
 
   // Screen Wake Lock API to prevent mobile phone screen from sleeping and halting GPS
   useEffect(() => {
@@ -533,8 +596,37 @@ export default function LiveRunPage() {
       </div>
 
       {/* Warning, Permission, Milestone & Alerts floating container */}
-      {(permissionState === 'prompt' || permissionState === 'denied' || milestoneBanner || stopError || error) && (
+      {(permissionState === 'prompt' || permissionState === 'denied' || milestoneBanner || stopError || error || reclaimGridId) && (
         <div className="absolute top-12 inset-x-4 z-[400] flex flex-col gap-1.5 pointer-events-none items-center">
+          {reclaimGridId && (
+            <div className="pointer-events-auto max-w-sm w-full flex items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-[#1a1107]/95 px-3 py-2 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur">
+              <span>
+                2x XP Reclaim Target{' '}
+                {bounties.find((b) => b.gridId === reclaimGridId)?.sectorName
+                  ? `• ${bounties.find((b) => b.gridId === reclaimGridId)?.sectorName}`
+                  : ''}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setFocusTargetHex((prev) => !prev)}
+                  className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/30"
+                >
+                  {focusTargetHex ? 'My GPS' : 'View Hex'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReclaimGridId(null);
+                    setFocusTargetHex(false);
+                  }}
+                  className="text-[10px] text-gray-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
           {(permissionState === 'prompt' || permissionState === 'denied') && (
             <LocationPermissionPrompt
               inlineMode
@@ -570,7 +662,17 @@ export default function LiveRunPage() {
           interactive={true} 
           routePath={routePath} 
           username={user?.username} 
-          capturedTerritories={capturedTerritories} 
+          capturedTerritories={capturedTerritories}
+          bountyTerritories={[
+            ...bounties.map((b) => ({
+              gridId: b.gridId,
+              sectorName: b.sectorName,
+              stolenBy: b.stolenBy?.username,
+            })),
+            ...(reclaimGridId && !bounties.some((b) => b.gridId === reclaimGridId)
+              ? [{ gridId: reclaimGridId, sectorName: 'Target Hex' }]
+              : []),
+          ]}
           trackColor="#2dd4bf"
           accuracy={location?.accuracy}
         />

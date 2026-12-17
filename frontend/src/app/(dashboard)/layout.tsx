@@ -1,16 +1,18 @@
 'use client';
 
-import { Hexagon, LayoutDashboard, MapPin, User, Settings, LogOut } from 'lucide-react';
+import { Hexagon, LayoutDashboard, MapPin, User, Settings, LogOut, Swords, ShieldAlert, X, Navigation } from 'lucide-react';
 import Link from 'next/link';
 import { ReactNode, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useUserStore } from '@/store/useUserStore';
 import { authService } from '@/services/auth.api';
 import { LocationPermissionPrompt } from '@/components/location/location-permission-prompt';
+import { useSocket } from '@/hooks/useSocket';
 
 const navigation = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/run', label: 'Live Run', icon: MapPin },
+  { href: '/battles', label: 'Battles', icon: Swords },
   { href: '/profile', label: 'Profile', icon: User },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -26,6 +28,27 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const setToken = useUserStore((state) => state.setToken);
   const clearAuth = useUserStore((state) => state.clearAuth);
   const [sessionReady, setSessionReady] = useState(false);
+  const { socket } = useSocket();
+  const [stolenAlert, setStolenAlert] = useState<{
+    gridId: string;
+    message: string;
+    url: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onStolen = (data: { gridId: string; message: string; url?: string }) => {
+      setStolenAlert({
+        gridId: data.gridId,
+        message: data.message,
+        url: data.url || `/run?reclaim=${encodeURIComponent(data.gridId)}`,
+      });
+    };
+    socket.on('TERRITORY_STOLEN', onStolen);
+    return () => {
+      socket.off('TERRITORY_STOLEN', onStolen);
+    };
+  }, [socket]);
 
   useEffect(() => {
     if (!hasHydrated && useUserStore.persist?.hasHydrated?.()) {
@@ -164,12 +187,54 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
 
+        {/* Real-time Stolen Territory Alert Toast */}
+        {stolenAlert && (
+          <div className="fixed top-4 right-4 left-4 md:left-auto z-[900] max-w-sm rounded-2xl border border-rose-500/40 bg-[#180d10]/95 p-3.5 shadow-2xl backdrop-blur-md">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400">
+                <ShieldAlert className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
+                  Territory Stolen!
+                </p>
+                <p className="text-xs text-white leading-snug">{stolenAlert.message}</p>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={stolenAlert.url}
+                    onClick={() => setStolenAlert(null)}
+                    className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 px-3 py-1 text-[11px] font-bold text-white"
+                  >
+                    <Navigation className="h-3 w-3" />
+                    Reclaim (2x XP)
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setStolenAlert(null)}
+                    className="text-[11px] text-gray-400 hover:text-white"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStolenAlert(null)}
+                aria-label="Close territory alert"
+                className="p-1 text-gray-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Upfront Location Permission Prompt after sign-in */}
         <LocationPermissionPrompt />
 
         <nav
           aria-label="Mobile dashboard navigation"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[#20282b] bg-[#0a0d0f] px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2 md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#20282b] bg-[#0a0d0f] px-1 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2 md:hidden"
         >
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || (href === '/run' && pathname.startsWith('/run/'));

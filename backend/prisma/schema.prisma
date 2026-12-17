@@ -31,6 +31,9 @@ model User {
   territories      Territory[]
   badges           UserBadge[]
   locations        UserLocation[]
+  attackedBattles  TerritoryBattle[]  @relation("battleAttacker")
+  defendedBattles  TerritoryBattle[]  @relation("battleDefender")
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
 }
@@ -43,8 +46,9 @@ model Run {
   distance     Float          @default(0.0)
   duration     Int            @default(0)
   averageSpeed Float          @default(0.0) @map("average_speed")
-  xpGained     Int            @default(0) @map("xp_gained")
-  createdAt    DateTime       @default(now()) @map("created_at")
+  xpGained      Int            @default(0) @map("xp_gained")
+  capturedHexes String[]       @default([]) @map("captured_hexes")
+  createdAt     DateTime       @default(now()) @map("created_at")
   user         User           @relation(fields: [userId], references: [id])
   locations    UserLocation[]
 
@@ -152,4 +156,54 @@ enum FriendStatus {
   PENDING
   ACCEPTED
   BLOCKED
+}
+
+enum BattleAction {
+  CLAIMED
+  STOLEN
+  RECLAIMED
+}
+
+model TerritoryBattle {
+  id           String       @id @default(uuid())
+  gridId       String       @map("grid_id")
+  attackerId   String       @map("attacker_id")
+  defenderId   String?      @map("defender_id")
+  action       BattleAction
+  xpAwarded    Int          @default(100) @map("xp_awarded")
+  bountyActive Boolean      @default(false) @map("bounty_active")
+  reclaimedAt  DateTime?    @map("reclaimed_at")
+  sectorName   String?      @map("sector_name")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  attacker     User         @relation("battleAttacker", fields: [attackerId], references: [id])
+  defender     User?        @relation("battleDefender", fields: [defenderId], references: [id])
+
+  @@index([defenderId, createdAt])
+  @@index([attackerId, createdAt])
+  @@index([gridId, bountyActive])
+  @@map("territory_battles")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model PushConfig {
+  id         String   @id
+  publicKey  String   @map("public_key")
+  privateKey String   @map("private_key")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("push_configs")
 }

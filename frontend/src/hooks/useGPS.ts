@@ -15,6 +15,9 @@ export interface LocationData {
 export type SignalQuality = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR';
 export type LocationPermissionState = 'unknown' | 'prompt' | 'granted' | 'denied' | 'unsupported';
 
+/** Maximum accuracy radius (meters) considered true Precise GPS rather than Approximate/Cell mode */
+export const PRECISE_GPS_MAX_ACCURACY_M = 65;
+
 export function useGPS(active: boolean = true) {
   const [location, setLocation] = useState<LocationData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,12 +102,12 @@ export function useGPS(active: boolean = true) {
     const accuracy = position.coords.accuracy;
     const now = Date.now();
 
-    // Never let a delayed coarse fallback overwrite a recent precise GPS lock
-    if (isCoarseFallback && accuracy > 120 && now - lastHighAccFixAtRef.current < 10_000) {
+    // Never let a delayed coarse/approximate reading overwrite a recent precise GPS lock
+    if (accuracy > PRECISE_GPS_MAX_ACCURACY_M && now - lastHighAccFixAtRef.current < 15_000) {
       return;
     }
 
-    if (accuracy <= 100) {
+    if (accuracy <= PRECISE_GPS_MAX_ACCURACY_M) {
       lastHighAccFixAtRef.current = now;
     }
     lastFixAtRef.current = now;
@@ -116,11 +119,11 @@ export function useGPS(active: boolean = true) {
     setLastFixAt(now);
     setFixCount((c) => c + 1);
 
-    // Signal Quality assessment (calibrated for real-world smartphone GPS)
+    // Signal Quality assessment (strict Precise GPS calibration)
     let quality: SignalQuality = 'POOR';
     if (accuracy <= 15) quality = 'EXCELLENT';
     else if (accuracy <= 35) quality = 'GOOD';
-    else if (accuracy <= 100) quality = 'FAIR';
+    else if (accuracy <= PRECISE_GPS_MAX_ACCURACY_M) quality = 'FAIR';
     setSignalQuality(quality);
 
     // Convert speed m/s to km/h when provided by device hardware.
@@ -247,19 +250,15 @@ export function useGPS(active: boolean = true) {
             handleGeoError(err);
             resolve(false);
           } else {
-            // Permission was granted, even if high-accuracy timed out; try coarse fix + restart watcher
+            // Permission granted, but high-accuracy satellite fix timed out; keep high-accuracy watcher retrying
             setPermissionState('granted');
+            setError('Waiting for Precise GPS lock. Make sure "Precise Location" is ON in browser settings.');
             lastWatchRestartAtRef.current = Date.now();
             setWatchGeneration((g) => g + 1);
-            navigator.geolocation.getCurrentPosition(
-              (coarsePos) => applyPosition(coarsePos, false, true),
-              () => {},
-              { enableHighAccuracy: false, timeout: 6000, maximumAge: 5000 }
-            );
-            resolve(true);
+            resolve(false);
           }
         },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     });
   }, [geolocationAvailable, handlePosition, handleGeoError, applyPosition]);
@@ -276,24 +275,12 @@ export function useGPS(active: boolean = true) {
           handlePosition(pos);
         },
         (err) => {
+          pollInFlightRef.current = false;
           if (err.code === err.PERMISSION_DENIED) {
-            pollInFlightRef.current = false;
             handleGeoError(err);
-            return;
           }
-          // High-accuracy GPS timed out or unavailable; fetch network/fused location so tracking stays alive
-          navigator.geolocation.getCurrentPosition(
-            (coarsePos) => {
-              pollInFlightRef.current = false;
-              applyPosition(coarsePos, false, true);
-            },
-            () => {
-              pollInFlightRef.current = false;
-            },
-            { enableHighAccuracy: false, timeout: 5000, maximumAge: 1500 }
-          );
         },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
       );
     };
 
@@ -355,6 +342,12 @@ export function useGPS(active: boolean = true) {
     maybeRestartWatcher,
   ]);
 
+  const isApproximate = location !== null && location.accuracy > PRECISE_GPS_MAX_ACCURACY_M;
+  const isPreciseReady =
+    permissionState === 'granted' &&
+    location !== null &&
+    location.accuracy <= PRECISE_GPS_MAX_ACCURACY_M;
+
   return {
     location,
     error: error ?? (
@@ -365,6 +358,8 @@ export function useGPS(active: boolean = true) {
     loading: active && geolocationAvailable && !location && !error,
     signalQuality,
     permissionState,
+    isApproximate,
+    isPreciseReady,
     requestPermission,
     lastFixAt,
     fixCount,

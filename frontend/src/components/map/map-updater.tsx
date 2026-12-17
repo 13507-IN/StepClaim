@@ -6,15 +6,61 @@ import { useMap } from 'react-leaflet';
 export function MapUpdater({
   center,
   fitBoundsPoints,
+  followUser = true,
+  onUserPan,
 }: {
   center: [number, number];
   fitBoundsPoints?: [number, number][];
+  followUser?: boolean;
+  onUserPan?: () => void;
 }) {
   const map = useMap();
   const lastCenterRef = useRef<[number, number] | null>(null);
   const fittedBoundsRef = useRef(false);
   const lat = center[0];
   const lng = center[1];
+
+  // Ensure Leaflet always knows its exact container dimensions (prevents blank map on flex mobile layouts)
+  useEffect(() => {
+    const invalidate = () => {
+      try {
+        map.invalidateSize({ pan: false });
+      } catch {
+        // ignore if unmounted
+      }
+    };
+
+    invalidate();
+    const t1 = setTimeout(invalidate, 80);
+    const t2 = setTimeout(invalidate, 300);
+
+    const container = map.getContainer();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && container) {
+      ro = new ResizeObserver(() => {
+        invalidate();
+      });
+      ro.observe(container);
+    }
+    window.addEventListener('resize', invalidate);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      ro?.disconnect();
+      window.removeEventListener('resize', invalidate);
+    };
+  }, [map]);
+
+  // Detect manual drag/zoom so auto-follow doesn't fight the user
+  useEffect(() => {
+    if (!onUserPan) return;
+    const handleDragStart = () => onUserPan();
+    map.on('dragstart', handleDragStart);
+    return () => {
+      map.off('dragstart', handleDragStart);
+    };
+  }, [map, onUserPan]);
 
   useEffect(() => {
     if (fitBoundsPoints && fitBoundsPoints.length >= 2 && !fittedBoundsRef.current) {
@@ -27,25 +73,34 @@ export function MapUpdater({
       return;
     }
 
-    const prev = lastCenterRef.current;
-    if (prev && prev[0] === lat && prev[1] === lng) {
+    if (!followUser) {
       return;
     }
 
-    // Use flyTo only on initial acquisition or large jumps (> ~1km), panTo for live walking updates
+    const prev = lastCenterRef.current;
+    // Skip redundant sub-2m center updates so tile loading isn't interrupted
+    if (
+      prev &&
+      Math.abs(prev[0] - lat) < 0.00002 &&
+      Math.abs(prev[1] - lng) < 0.00002
+    ) {
+      return;
+    }
+
     const isLargeJump =
       !prev ||
-      Math.abs(prev[0] - lat) > 0.01 ||
-      Math.abs(prev[1] - lng) > 0.01;
+      Math.abs(prev[0] - lat) > 0.008 ||
+      Math.abs(prev[1] - lng) > 0.008;
 
     lastCenterRef.current = [lat, lng];
 
     if (isLargeJump) {
-      map.flyTo([lat, lng], map.getZoom(), { animate: true, duration: 0.8 });
+      map.setView([lat, lng], Math.max(map.getZoom() || 16, 16), { animate: false });
+      map.invalidateSize({ pan: false });
     } else {
-      map.panTo([lat, lng], { animate: true, duration: 0.5 });
+      map.panTo([lat, lng], { animate: true, duration: 0.35 });
     }
-  }, [lat, lng, map, fitBoundsPoints]);
+  }, [lat, lng, map, fitBoundsPoints, followUser]);
 
   return null;
 }

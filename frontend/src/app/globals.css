@@ -1262,7 +1262,7 @@ a {
 }
 
 .map-tiles-dark .leaflet-tile {
-  filter: brightness(0.65) invert(1) contrast(2.6) hue-rotate(165deg) saturate(0.25);
+  filter: brightness(0.82) invert(1) contrast(1.45) hue-rotate(180deg) saturate(0.35);
 }
 
 .leaflet-control-attribution {

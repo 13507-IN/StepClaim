@@ -57,9 +57,9 @@ export class GpsTrackSmoother {
     const accuracy = Math.max(3, Math.min(fix.accuracy || 25, 250));
     const now = fix.timestamp || Date.now();
 
-    // First anchor fix: accept up to 120m coarse lock so workout starts immediately
+    // First anchor fix: enforce Precise GPS (<= 65m); block Approximate / cell-tower coordinates
     if (this.estLat === null || this.estLng === null || this.lastAcceptedLat === null || this.lastAcceptedLng === null) {
-      if (accuracy > 120) {
+      if (accuracy > 65) {
         return {
           latitude: fix.latitude,
           longitude: fix.longitude,
@@ -85,8 +85,8 @@ export class GpsTrackSmoother {
       };
     }
 
-    // Reject degraded background cell jumps once locked outdoors
-    if (accuracy > 85) {
+    // Reject degraded or approximate fixes once tracking is active
+    if (accuracy > 55) {
       return {
         latitude: this.estLat,
         longitude: this.estLng,
@@ -152,11 +152,11 @@ export class GpsTrackSmoother {
     const smoothedDistKm = calculateDistance(this.lastAcceptedLat, this.lastAcceptedLng, smoothedLat, smoothedLng);
     const smoothedDistM = smoothedDistKm * 1000;
 
-    // Dynamic stationary drift gate: tight when accuracy is sharp (<12m -> 2.2m), slightly wider when accuracy is noisy
+    // Dynamic stationary drift gate: prevents standing/slow GPS jitter from inflating steps
     const dynamicMinStepM =
-      fix.speed != null && fix.speed >= 0.8
-        ? 2.0
-        : Math.max(2.2, Math.min(8.5, accuracy * 0.24));
+      fix.speed != null && fix.speed >= 0.85
+        ? 2.4
+        : Math.max(3.0, Math.min(9.5, accuracy * 0.3));
 
     if (smoothedDistM < dynamicMinStepM) {
       // Gently pull estimate toward fix without recording spurious movement distance

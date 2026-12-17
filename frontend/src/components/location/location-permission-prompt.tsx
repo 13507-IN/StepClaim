@@ -129,8 +129,8 @@ export function LocationPermissionPrompt({
             </h3>
             <p className="text-xs text-gray-300 mt-1 leading-relaxed">
               {isDenied
-                ? 'Enable Precise Location for this site in your browser settings (tap the lock/site-settings icon near the address bar), then tap Retry.'
-                : 'StepClaim needs precise GPS access to map your route, count footsteps, and capture territories.'}
+                ? 'Enable Precise Location (not Approximate) for this site in your browser settings (tap the lock/tune icon near the address bar), then tap Retry.'
+                : 'StepClaim requires Precise GPS (not Approximate) to map your real walk, count accurate steps, and claim territories.'}
             </p>
           </div>
         </div>
@@ -211,7 +211,7 @@ export function LocationPermissionPrompt({
                 <span>GPS is only recorded during workouts you explicitly start.</span>
               </p>
               <p className="text-gray-400 pl-6">
-                Please choose <span className="text-white font-semibold">Allow / Precise Location</span> when your browser asks so steps and routes stay accurate.
+                Please select <span className="text-white font-semibold">Precise Location</span> (not Approximate). Approximate location is blocked from recording walks so steps and territories remain fair.
               </p>
             </>
           )}

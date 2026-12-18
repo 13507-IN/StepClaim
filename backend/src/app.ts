@@ -13,14 +13,7 @@ import { PushService } from './services/push.service';
  * Main application bootstrapping.
  */
 async function bootstrap(): Promise<void> {
-  // Test Database Connection on startup
-  try {
-    await prisma.$connect();
-    await ensureBattlesAndPushSchema();
-    console.log('✅ PostgreSQL (Supabase) Database: connected successfully');
-  } catch (dbError: any) {
-    console.error('❌ PostgreSQL Database connection error:', dbError.message);
-  }
+  let stopMotivationScheduler: (() => void) | null = null;
 
   const fastify = Fastify({
     logger: {
@@ -38,6 +31,11 @@ async function bootstrap(): Promise<void> {
   });
 
   try {
+    // Register close cleanup hook BEFORE fastify.listen() (Fastify 5 forbids addHook after listen)
+    fastify.addHook('onClose', async () => {
+      stopMotivationScheduler?.();
+    });
+
     // 1. Register Core Fastify Plugins
     await fastify.register(cors, {
       origin: (origin, cb) => {
@@ -95,11 +93,18 @@ async function bootstrap(): Promise<void> {
     console.log(`🚀 Server listening on http://localhost:${port}`);
     console.log(`🩺 Health check URL: http://localhost:${port}/health`);
 
-    const pushService = new PushService();
-    const stopMotivationScheduler = pushService.startMotivationScheduler();
-    fastify.addHook('onClose', async () => {
-      stopMotivationScheduler();
-    });
+    // Connect DB, ensure additive schema & start motivation scheduler after port is bound so Render health checks pass immediately
+    void (async () => {
+      try {
+        await prisma.$connect();
+        console.log('✅ PostgreSQL (Supabase) Database: connected successfully');
+        await ensureBattlesAndPushSchema();
+        const pushService = new PushService();
+        stopMotivationScheduler = pushService.startMotivationScheduler();
+      } catch (dbError: any) {
+        console.error('⚠️ Startup DB/schema warning:', dbError?.message || dbError);
+      }
+    })();
   } catch (error) {
     fastify.log.error(error);
     process.exit(1);

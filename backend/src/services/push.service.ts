@@ -1,7 +1,6 @@
 import webpush from 'web-push';
 import { prisma } from '../config/database.js';
 import { redis } from '../config/redis.js';
-import { io } from '../socket/index.js';
 
 export interface PushNotificationPayload {
   title: string;
@@ -167,6 +166,7 @@ export class PushService {
         : `${attackerUsername} just took your ${sectorName} hex — reclaim it for 2x XP!`;
 
     // 1. Always emit live Socket.IO alert to the defender's personal room if online
+    const { io } = await import('../socket/index.js');
     io?.to(`user:${defenderId}`).emit('TERRITORY_STOLEN', {
       gridId,
       sectorName,
@@ -259,6 +259,7 @@ export class PushService {
 
     const message = `${challengerUsername} challenged you to a turf race! Start a Live Run now and claim the most hexes.`;
 
+    const { io } = await import('../socket/index.js');
     io?.to(`user:${target.id}`).emit('RACE_CHALLENGE', {
       challengerId,
       challengerUsername,

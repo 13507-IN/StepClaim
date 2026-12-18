@@ -47,6 +47,23 @@ if (process.env.NODE_ENV !== 'production') {
  * a deployment starts without running `prisma migrate deploy` first.
  */
 export async function ensureBattlesAndPushSchema(): Promise<void> {
+  // Fast read-only check first so restarts avoid acquiring unnecessary DDL locks
+  try {
+    const existing = await prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT (
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'runs' AND column_name = 'captured_hexes')
+        AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'territory_battles')
+        AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'push_subscriptions')
+        AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'push_configs')
+      ) AS ok
+    `;
+    if (existing[0]?.ok) {
+      return;
+    }
+  } catch {
+    // Fall through and run idempotent statements
+  }
+
   const statements = [
     `DO $$
      BEGIN

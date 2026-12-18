@@ -9,7 +9,13 @@ import { redis } from '../config/redis.js';
 const latLngToCell = h3.latLngToCell || (h3 as any).geoToH3;
 const cellToParent = h3.cellToParent || (h3 as any).h3ToParent;
 
-const gpsService = new GpsService();
+let gpsServiceInstance: GpsService | null = null;
+function getGpsService(): GpsService {
+  if (!gpsServiceInstance) {
+    gpsServiceInstance = new GpsService();
+  }
+  return gpsServiceInstance;
+}
 
 interface PresenceState {
   userId: string;
@@ -84,7 +90,7 @@ export function registerSocketHandlers(socket: Socket): void {
         lastLocationUpdateByUserId.set(userId, now);
 
         // Process location through GPS service (coordinates filter + speed limit validation)
-        const result = await gpsService.processLocationUpdate(
+        const result = await getGpsService().processLocationUpdate(
           userId,
           runId,
           latitude,

@@ -562,15 +562,15 @@ export default function LiveRunPage() {
   const strideLengthMeters = calculateStepLength(userHeight, activityTypeRef.current);
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-9.5rem)] md:h-full w-full relative p-2 sm:p-3 md:p-4 gap-2.5 md:gap-4">
-      {/* Top Floating Controls Bar (Avoids top-left zoom controls, sleek & non-overlapping) */}
-      <div className="absolute top-3 left-14 right-3 z-[400] flex items-center justify-between pointer-events-none gap-2">
-        <div className="flex items-center gap-1.5 pointer-events-auto">
+    <div className="flex flex-col min-h-[calc(100dvh-9.5rem)] md:h-full w-full relative p-2 sm:p-3 md:p-4 gap-2 md:gap-3">
+      {/* Top Status & Quick Controls Bar (sits cleanly above map with zero overlap against zoom buttons or map tiles) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           {gpsLoading ? (
             <button
               type="button"
               onClick={() => void requestPermission()}
-              className="text-[11px] font-semibold text-[var(--color-primary)] animate-pulse border border-[var(--color-primary)]/40 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg cursor-pointer"
+              className="text-[11px] font-semibold text-[var(--color-primary)] animate-pulse border border-[var(--color-primary)]/40 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full shadow-sm cursor-pointer"
             >
               Acquiring GPS…
             </button>
@@ -579,25 +579,25 @@ export default function LiveRunPage() {
               type="button"
               onClick={() => void requestPermission()}
               title="Tap to refresh GPS lock"
-              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-lg cursor-pointer ${getSignalBadgeColor()}`}
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-sm cursor-pointer truncate max-w-[210px] sm:max-w-none ${getSignalBadgeColor()}`}
             >
               GPS {signalQuality}{location ? ` (±${Math.round(location.accuracy)}m • #${fixCount})` : ''}
             </button>
           )}
 
           {isConnected && (
-            <span className="text-[11px] font-semibold text-emerald-400 border border-emerald-500/30 bg-black/80 backdrop-blur-md px-2 py-1 rounded-full flex items-center gap-1 shadow-lg">
+            <span className="text-[11px] font-semibold text-emerald-400 border border-emerald-500/30 bg-black/80 backdrop-blur-md px-2 py-1 rounded-full flex items-center gap-1 shadow-sm shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
               Live
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 pointer-events-auto">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Voice & Vibration Milestone Alerts toggle */}
           <button
             onClick={() => setVoiceEnabled((prev) => !prev)}
-            className={`flex items-center gap-1 text-[11px] font-semibold border backdrop-blur-md px-2 py-1 rounded-full shadow-lg transition-colors cursor-pointer ${
+            className={`flex items-center gap-1 text-[11px] font-semibold border backdrop-blur-md px-2.5 py-1 rounded-full shadow-sm transition-colors cursor-pointer ${
               voiceEnabled
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
                 : 'bg-black/80 text-gray-400 border-white/15'
@@ -611,7 +611,7 @@ export default function LiveRunPage() {
           {/* Body Profile / Stride pill */}
           <button
             onClick={() => setIsBodyModalOpen(true)}
-            className="flex items-center gap-1.5 text-[11px] font-semibold bg-black/80 hover:bg-black/95 text-gray-200 border border-white/15 backdrop-blur-md px-2.5 py-1 rounded-full shadow-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-[11px] font-semibold bg-black/80 hover:bg-black/95 text-gray-200 border border-white/15 backdrop-blur-md px-2.5 py-1 rounded-full shadow-sm transition-colors cursor-pointer"
             title="Click to customize height & weight for stride calibration"
           >
             <Footprints className="w-3.5 h-3.5 text-amber-400" />
@@ -621,96 +621,9 @@ export default function LiveRunPage() {
         </div>
       </div>
 
-      {/* Warning, Permission, Milestone & Alerts floating container */}
-      {(permissionState === 'prompt' || permissionState === 'denied' || isApproximate || milestoneBanner || stopError || error || reclaimGridId) && (
-        <div className="absolute top-12 inset-x-4 z-[400] flex flex-col gap-1.5 pointer-events-none items-center">
-          {permissionState === 'granted' && isApproximate && location && (
-            <div
-              role="alert"
-              className="pointer-events-auto max-w-sm w-full rounded-2xl border border-rose-500/50 bg-[#1a0b0e]/95 p-3.5 text-xs text-rose-100 shadow-2xl backdrop-blur space-y-2"
-            >
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-extrabold text-rose-300">
-                    Approximate Location Blocked (±{Math.round(location.accuracy)}m)
-                  </p>
-                  <p className="text-[11px] text-rose-100/85 leading-relaxed">
-                    Accurate GPS (≤ {PRECISE_GPS_MAX_ACCURACY_M}m) is required to map walks and claim territories. Tap the lock/tune icon in your address bar → Location → turn <span className="font-bold text-white">Precise ON</span>.
-                  </p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => void requestPermission()}
-                className="w-full h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px]"
-              >
-                <RefreshCw className="w-3 h-3 mr-1.5" />
-                Recheck Precise GPS
-              </Button>
-            </div>
-          )}
-          {reclaimGridId && (
-            <div className="pointer-events-auto max-w-sm w-full flex items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-[#1a1107]/95 px-3 py-2 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur">
-              <span>
-                2x XP Reclaim Target{' '}
-                {bounties.find((b) => b.gridId === reclaimGridId)?.sectorName
-                  ? `• ${bounties.find((b) => b.gridId === reclaimGridId)?.sectorName}`
-                  : ''}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setFocusTargetHex((prev) => !prev)}
-                  className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/30"
-                >
-                  {focusTargetHex ? 'My GPS' : 'View Hex'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReclaimGridId(null);
-                    setFocusTargetHex(false);
-                  }}
-                  className="text-[10px] text-gray-400 hover:text-white"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-          {(permissionState === 'prompt' || permissionState === 'denied') && (
-            <LocationPermissionPrompt
-              inlineMode
-              permissionState={permissionState}
-              onRequestPermission={requestPermission}
-            />
-          )}
-          {milestoneBanner && (
-            <div
-              role="status"
-              className="pointer-events-auto max-w-sm w-full rounded-xl border border-emerald-400/50 bg-emerald-950/95 px-3 py-2 text-xs font-bold text-emerald-100 shadow-2xl backdrop-blur text-center"
-            >
-              {milestoneBanner}
-            </div>
-          )}
-          {stopError && (
-            <div role="alert" className="pointer-events-auto max-w-sm w-full rounded-xl border border-red-500/40 bg-black/90 px-3 py-2 text-xs text-red-300 backdrop-blur">
-              {stopError}
-            </div>
-          )}
-          {error && (
-            <div className="pointer-events-auto max-w-sm w-full text-xs text-red-400 bg-black/90 p-2 rounded-xl border border-red-500/30 backdrop-blur">
-              {error}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Map Container (explicit inset-0 wrapper guarantees concrete pixel height for Leaflet on mobile & desktop) */}
       <div className="flex-1 w-full min-h-[300px] sm:min-h-[360px] relative rounded-2xl overflow-hidden shadow-2xl border border-[var(--color-border)] bg-[#0a0d0f]">
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 z-0">
           <DynamicMap 
             center={mapCenter} 
             interactive={true} 
@@ -731,6 +644,93 @@ export default function LiveRunPage() {
             accuracy={location?.accuracy}
           />
         </div>
+
+        {/* Floating Alerts Overlay (rendered AFTER map at z-[1100] so it sits cleanly above Leaflet controls) */}
+        {(permissionState === 'prompt' || permissionState === 'denied' || isApproximate || milestoneBanner || stopError || error || reclaimGridId) && (
+          <div className="absolute top-3 left-14 right-3 z-[1100] flex flex-col gap-1.5 pointer-events-none items-center">
+            {permissionState === 'granted' && isApproximate && location && (
+              <div
+                role="alert"
+                className="pointer-events-auto max-w-sm w-full rounded-2xl border border-rose-500/50 bg-[#1a0b0e]/95 p-3.5 text-xs text-rose-100 shadow-2xl backdrop-blur space-y-2"
+              >
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-extrabold text-rose-300">
+                      Approximate Location Blocked (±{Math.round(location.accuracy)}m)
+                    </p>
+                    <p className="text-[11px] text-rose-100/85 leading-relaxed">
+                      Accurate GPS (≤ {PRECISE_GPS_MAX_ACCURACY_M}m) is required to map walks and claim territories. Tap the lock/tune icon in your address bar → Location → turn <span className="font-bold text-white">Precise ON</span>.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void requestPermission()}
+                  className="w-full h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px]"
+                >
+                  <RefreshCw className="w-3 h-3 mr-1.5" />
+                  Recheck Precise GPS
+                </Button>
+              </div>
+            )}
+            {reclaimGridId && (
+              <div className="pointer-events-auto max-w-sm w-full flex items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-[#1a1107]/95 px-3 py-2 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur">
+                <span>
+                  2x XP Reclaim Target{' '}
+                  {bounties.find((b) => b.gridId === reclaimGridId)?.sectorName
+                    ? `• ${bounties.find((b) => b.gridId === reclaimGridId)?.sectorName}`
+                    : ''}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setFocusTargetHex((prev) => !prev)}
+                    className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/30"
+                  >
+                    {focusTargetHex ? 'My GPS' : 'View Hex'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReclaimGridId(null);
+                      setFocusTargetHex(false);
+                    }}
+                    className="text-[10px] text-gray-400 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
+            {(permissionState === 'prompt' || permissionState === 'denied') && (
+              <LocationPermissionPrompt
+                inlineMode
+                permissionState={permissionState}
+                onRequestPermission={requestPermission}
+              />
+            )}
+            {milestoneBanner && (
+              <div
+                role="status"
+                className="pointer-events-auto max-w-sm w-full rounded-xl border border-emerald-400/50 bg-emerald-950/95 px-3 py-2 text-xs font-bold text-emerald-100 shadow-2xl backdrop-blur text-center"
+              >
+                {milestoneBanner}
+              </div>
+            )}
+            {stopError && (
+              <div role="alert" className="pointer-events-auto max-w-sm w-full rounded-xl border border-red-500/40 bg-black/90 px-3 py-2 text-xs text-red-300 backdrop-blur">
+                {stopError}
+              </div>
+            )}
+            {error && (
+              <div className="pointer-events-auto max-w-sm w-full text-xs text-red-400 bg-black/90 p-2 rounded-xl border border-red-500/30 backdrop-blur">
+                {error}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Telemetry Dashboard & Run Controls */}

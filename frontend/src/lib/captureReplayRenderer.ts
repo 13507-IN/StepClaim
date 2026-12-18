@@ -1,5 +1,7 @@
 import { cellToBoundary, cellToLatLng, latLngToCell } from 'h3-js';
 
+const H3_RESOLUTION = 10;
+
 export type ReplayFormat = 'post' | 'story';
 
 export interface ShareRouteStats {
@@ -86,7 +88,7 @@ export function prepareCaptureReplay(
     for (let i = 0; i < route.length; i++) {
       const [lat, lng] = route[i];
       try {
-        const gridId = latLngToCell(lat, lng, 9);
+        const gridId = latLngToCell(lat, lng, H3_RESOLUTION);
         if (!seenHex.has(gridId)) {
           seenHex.add(gridId);
           hexEvents.push({
@@ -413,7 +415,7 @@ export function renderCaptureReplayFrame(
 
   const animatedDistance = (stats.distanceKm * p).toFixed(2);
   const animatedSteps = Math.round(stats.steps * p).toLocaleString('en-US');
-  const animatedXp = (stats.xpGained ?? flippedCount * 100);
+  const animatedXp = (stats.xpGained ?? flippedCount * 40);
 
   const metrics = [
     { label: 'DISTANCE', value: `${animatedDistance} km`, accent: '#2dd4bf' },

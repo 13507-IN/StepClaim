@@ -38,7 +38,7 @@ export default function BattlesPage() {
         <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
         <div>
           <span className="font-bold text-white">2x Reclaim Bounty Rule:</span> Whenever a rival captures one of your hexes, it becomes an active bounty on your map. Run back through it to reclaim your turf for{' '}
-          <span className="font-bold text-amber-300">+200 XP (2x)</span> instead of the usual +100 XP.
+          <span className="font-bold text-amber-300">+80 XP (2x)</span> instead of the usual +40 XP.
         </div>
       </div>
 

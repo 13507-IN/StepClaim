@@ -24,7 +24,7 @@ export default function DeveloperPage() {
     {
       icon: MapPin,
       label: 'Geospatial Engine',
-      items: 'Leaflet, Uber H3 Resolution-9 Grids, Custom 2D Kalman GPS Smoother & Canvas Video Replay',
+      items: 'Leaflet, Uber H3 Resolution-10 Grids, Custom 2D Kalman GPS Smoother & Canvas Video Replay',
     },
     {
       icon: Cpu,

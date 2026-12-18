@@ -6,8 +6,8 @@
 
 // ─── H3 Hexagonal Grid ─────────────────────────────────────────────────────
 
-/** H3 resolution level for territory hexagons (res 9 ≈ 0.1 km² per hex) */
-export const H3_RESOLUTION = 9;
+/** H3 resolution level for territory hexagons (res 10 ≈ 0.015 km² / 15,048 m² per hex, ~76m edge) */
+export const H3_RESOLUTION = 10;
 
 // ─── XP Rates ───────────────────────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ export const XP_RATES = {
   WALKING: 5,
   RUNNING: 10,
   CYCLING: 7,
-  TERRITORY_CAPTURE: 100,
+  TERRITORY_CAPTURE: 40,
 } as const;
 
 // ─── Speed Limits ───────────────────────────────────────────────────────────

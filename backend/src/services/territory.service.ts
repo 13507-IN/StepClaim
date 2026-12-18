@@ -24,7 +24,7 @@ export class TerritoryService {
   private pushService = new PushService();
 
   /**
-   * Translate GPS coordinates to H3 resolution 9 cell index ID.
+   * Translate GPS coordinates to H3 resolution 10 cell index ID.
    */
   getGridIdFromLatLng(lat: number, lng: number): string {
     return latLngToCell(lat, lng, H3_RESOLUTION);
@@ -55,7 +55,7 @@ export class TerritoryService {
     lng1: number,
     lat2: number,
     lng2: number,
-    maxCells = 180,
+    maxCells = 240,
   ): string[] {
     for (let res = H3_RESOLUTION; res >= 5; res--) {
       try {
@@ -91,7 +91,7 @@ export class TerritoryService {
    */
   getEnclosedLoopCells(
     points: { latitude: number; longitude: number }[],
-    maxCells = 600,
+    maxCells = 800,
   ): string[] {
     if (points.length < 3) return [];
 
@@ -133,11 +133,11 @@ export class TerritoryService {
     const heightKm = Math.abs(maxLat - minLat) * 111;
     const approxAreaKm2 = widthKm * heightKm;
 
-    // Pick a fast starting resolution based on bounding box area (~0.1 km² per Res-9 cell)
+    // Pick a fast starting resolution based on bounding box area (~0.015 km² per Res-10 cell)
     let startRes = H3_RESOLUTION;
-    if (approxAreaKm2 > 5000) startRes = 6;
-    else if (approxAreaKm2 > 400) startRes = 7;
-    else if (approxAreaKm2 > 50) startRes = 8;
+    if (approxAreaKm2 > 1000) startRes = 7;
+    else if (approxAreaKm2 > 120) startRes = 8;
+    else if (approxAreaKm2 > 10) startRes = 9;
 
     const ring: [number, number][] = points.map((p) => [p.latitude, p.longitude]);
     if (first.latitude !== last.latitude || first.longitude !== last.longitude) {
@@ -318,9 +318,9 @@ export class TerritoryService {
       }
 
       const reclaimedCount = reclaimedGridSet.size;
-      const cappedTotal = Math.min(capturedIds.length, 25);
+      const cappedTotal = Math.min(capturedIds.length, 40);
       const cappedReclaimed = Math.min(reclaimedCount, cappedTotal);
-      // Reclaimed hexes earn 2x XP (200 XP each instead of 100 XP)
+      // Reclaimed hexes earn 2x XP (80 XP each instead of 40 XP)
       const xpGained = (cappedTotal + cappedReclaimed) * XP_RATES.TERRITORY_CAPTURE;
 
       await this.gamificationService.awardXP(userId, xpGained, 'CAPTURE', 0);
@@ -637,7 +637,7 @@ export class TerritoryService {
         if (spatialResults.length > 0) {
           // Build grid results from PostGIS spatial data
           const centerCell = this.getGridIdFromLatLng(latitude, longitude);
-          const surroundingGrids: string[] = gridDisk(centerCell, 8);
+          const surroundingGrids: string[] = gridDisk(centerCell, 14);
 
           // Merge PostGIS captured territories with surrounding hex grid
           const capturedMap = new Map<string, typeof spatialResults[0]>();
@@ -667,11 +667,11 @@ export class TerritoryService {
         // PostGIS not available, fall through to H3 fallback
       }
 
-      // Fallback: H3 gridDisk approach (original implementation)
+      // Fallback: H3 gridDisk approach (~1.8 km radius at Res 10 with k=14)
       const centerCell = this.getGridIdFromLatLng(latitude, longitude);
 
-      // Generate spatial hexagon disks covering roughly a 2km radius around the center (k=8 ring size)
-      const surroundingGrids: string[] = gridDisk(centerCell, 8);
+      // Generate spatial hexagon disks covering roughly a 1.8km radius around the center (k=14 ring size)
+      const surroundingGrids: string[] = gridDisk(centerCell, 14);
 
       // Pull captured claims from DB
       const capturedTerritories = await this.territoryRepo.findNearby(surroundingGrids);

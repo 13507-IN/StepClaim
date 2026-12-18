@@ -278,7 +278,7 @@ export default function LiveRunPage() {
           setFocusTargetHex(false);
         }
         if (data.status === 'reclaimed' || (data.reclaimedCount ?? 0) > 0) {
-          setMilestoneBanner(`Turf Reclaimed! 2x XP Bonus (+${data.xpGained || 200} XP)`);
+          setMilestoneBanner(`Turf Reclaimed! 2x XP Bonus (+${data.xpGained || 80} XP)`);
         }
       }
     };

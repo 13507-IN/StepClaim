@@ -4,6 +4,7 @@ import { GpsService } from '../services/gps.service.js';
 import { io } from './index.js';
 import { locationUpdateSchema } from '../validators/run.validator.js';
 import { redis } from '../config/redis.js';
+import { H3_RESOLUTION } from '../config/constants.js';
 
 // Defensive H3 compatibility wrappers
 const latLngToCell = h3.latLngToCell || (h3 as any).geoToH3;
@@ -109,7 +110,7 @@ export function registerSocketHandlers(socket: Socket): void {
         ack?.({ ok: true });
 
         // Spatial H3 Room Management: Partition users into Resolution 6 parent rooms (~36km²)
-        const currentCell = latLngToCell(latitude, longitude, 9);
+        const currentCell = latLngToCell(latitude, longitude, H3_RESOLUTION);
         const parentCell = cellToParent(currentCell, 6);
         const newRoomName = `h3_room:${parentCell}`;
 

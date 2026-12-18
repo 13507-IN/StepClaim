@@ -16,7 +16,7 @@ export default function AboutPage() {
     {
       icon: Hexagon,
       title: 'H3 Hexagonal Turf',
-      desc: 'Powered by Uber H3 Resolution-9 cells, every street, park, and trail snaps cleanly into claimable territory hexes without overlapping polygons.',
+      desc: 'Powered by Uber H3 Resolution-10 cells (~76m edges), every street, park, and trail snaps cleanly into compact territory hexes without overlapping polygons.',
     },
     {
       icon: ShieldCheck,

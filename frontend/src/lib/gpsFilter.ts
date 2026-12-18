@@ -57,9 +57,9 @@ export class GpsTrackSmoother {
     const accuracy = Math.max(3, Math.min(fix.accuracy || 25, 250));
     const now = fix.timestamp || Date.now();
 
-    // First anchor fix: enforce Precise GPS (<= 65m); block Approximate / cell-tower coordinates
+    // First anchor fix: accept up to 250m so runs can start even with coarse/indoor GPS
     if (this.estLat === null || this.estLng === null || this.lastAcceptedLat === null || this.lastAcceptedLng === null) {
-      if (accuracy > 65) {
+      if (accuracy > 250) {
         return {
           latitude: fix.latitude,
           longitude: fix.longitude,
@@ -85,8 +85,8 @@ export class GpsTrackSmoother {
       };
     }
 
-    // Reject degraded or approximate fixes once tracking is active
-    if (accuracy > 55) {
+    // Ignore extreme > 200m cell-tower jumps once locked outdoors
+    if (accuracy > 200) {
       return {
         latitude: this.estLat,
         longitude: this.estLng,

@@ -48,9 +48,8 @@ export class GpsService {
       return { processed: false, reason: 'invalid_coordinates' };
     }
 
-    // Enforce Precise GPS accuracy (blocks browser "Approximate" mode ~500m-5000m)
-    if (accuracy > 80) {
-      return { processed: false, reason: 'approximate_location_blocked' };
+    if (accuracy > 250) {
+      return { processed: false, reason: 'low_accuracy' };
     }
 
     const redisKey = `active_location:${userId}:${runId}`;

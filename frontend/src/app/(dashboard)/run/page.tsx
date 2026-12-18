@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Play, Square, Pause, Gauge, Timer, Flame, Navigation, Footprints, Settings2, Volume2, VolumeX, ShieldAlert, RefreshCw } from 'lucide-react';
+import { Play, Square, Pause, Gauge, Timer, Flame, Navigation, Footprints, Settings2, Volume2, VolumeX, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { useGPS, PRECISE_GPS_MAX_ACCURACY_M } from '@/hooks/useGPS';
 import { GpsTrackSmoother } from '@/lib/gpsFilter';
 
@@ -64,7 +64,7 @@ export default function LiveRunPage() {
     }
   }, []);
 
-  // Request GPS when component mounts (strict Precise GPS mode)
+  // Request GPS when component mounts
   const {
     location,
     error,
@@ -72,10 +72,17 @@ export default function LiveRunPage() {
     signalQuality,
     permissionState,
     isApproximate,
-    isPreciseReady,
     requestPermission,
     fixCount,
   } = useGPS(true);
+  const [approxToastDismissed, setApproxToastDismissed] = useState(false);
+
+  // Re-show the toast if GPS recovers to precise and later drops back to approximate
+  useEffect(() => {
+    if (!isApproximate) {
+      setApproxToastDismissed(false);
+    }
+  }, [isApproximate]);
   const estimatedSpeedKmh = location ? location.speed : null;
   const lat = location?.latitude;
   const lng = location?.longitude;
@@ -334,14 +341,9 @@ export default function LiveRunPage() {
     };
   }, [isRunning, isPaused]);
 
-  // Record live GPS path and distance whenever a new precise location arrives
+  // Record live GPS path and distance whenever a new location arrives
   useEffect(() => {
     if (location && isRunning && !isPaused && activeRunId) {
-      // Strictly reject Approximate / coarse locations (> 65m) during live walks
-      if (location.accuracy > PRECISE_GPS_MAX_ACCURACY_M) {
-        return;
-      }
-
       const filtered = gpsSmootherRef.current.processFix(
         {
           latitude: location.latitude,
@@ -416,27 +418,19 @@ export default function LiveRunPage() {
       // Unlock audio, TTS voice, and notification permissions inside direct tap gesture
       unlockWorkoutAlerts();
 
-      // Always verify / wake GPS directly inside the Start Workout tap gesture
+      // Verify / wake GPS directly inside the Start Workout tap gesture without hard-blocking on approximate fixes
       if (permissionState !== 'granted') {
         const granted = await requestPermission();
         if (!granted) {
-          setStartError('Precise Location permission is required. Please allow Precise Location (not Approximate).');
+          setStartError('Location permission is needed to record your route. Please allow location access.');
           return;
         }
+      } else {
+        void requestPermission();
       }
 
-      if (!location) {
-        await requestPermission();
-        setStartError('Acquiring Precise GPS lock (≤ 65m). Please wait a moment outdoors and tap Start again.');
-        return;
-      }
-
-      if (location.accuracy > PRECISE_GPS_MAX_ACCURACY_M) {
-        await requestPermission();
-        setStartError(
-          `Approximate location blocked (±${Math.round(location.accuracy)}m). Turn ON "Precise Location" in your browser site settings (lock/tune icon in address bar), then tap Recheck.`
-        );
-        return;
+      if (isApproximate) {
+        setApproxToastDismissed(false);
       }
 
       const run = await runService.startRun();
@@ -645,36 +639,54 @@ export default function LiveRunPage() {
           />
         </div>
 
-        {/* Floating Alerts Overlay (rendered AFTER map at z-[1100] so it sits cleanly above Leaflet controls) */}
-        {(permissionState === 'prompt' || permissionState === 'denied' || isApproximate || milestoneBanner || stopError || error || reclaimGridId) && (
-          <div className="absolute top-3 left-14 right-3 z-[1100] flex flex-col gap-1.5 pointer-events-none items-center">
-            {permissionState === 'granted' && isApproximate && location && (
-              <div
-                role="alert"
-                className="pointer-events-auto max-w-sm w-full rounded-2xl border border-rose-500/50 bg-[#1a0b0e]/95 p-3.5 text-xs text-rose-100 shadow-2xl backdrop-blur space-y-2"
-              >
-                <div className="flex items-start gap-2.5">
-                  <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="font-extrabold text-rose-300">
-                      Approximate Location Blocked (±{Math.round(location.accuracy)}m)
-                    </p>
-                    <p className="text-[11px] text-rose-100/85 leading-relaxed">
-                      Accurate GPS (≤ {PRECISE_GPS_MAX_ACCURACY_M}m) is required to map walks and claim territories. Tap the lock/tune icon in your address bar → Location → turn <span className="font-bold text-white">Precise ON</span>.
-                    </p>
-                  </div>
+        {/* Non-blocking Approximate Location Toast */}
+        {permissionState === 'granted' && isApproximate && location && !approxToastDismissed && (
+          <div
+            role="status"
+            className="fixed top-4 right-4 left-4 md:left-auto z-[1200] max-w-sm rounded-2xl border border-amber-500/45 bg-[#1b1407]/95 p-3.5 text-xs text-amber-100 shadow-2xl backdrop-blur-md"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-bold text-amber-300">
+                  Approximate Location (±{Math.round(location.accuracy)}m)
+                </p>
+                <p className="text-[11px] text-amber-100/85 leading-relaxed">
+                  For accurate steps and territory claims, enable <span className="font-semibold text-white">Precise Location</span> (≤ {PRECISE_GPS_MAX_ACCURACY_M}m) in your browser site settings.
+                </p>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void requestPermission()}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Recheck GPS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApproxToastDismissed(true)}
+                    className="text-[10px] text-gray-400 hover:text-white"
+                  >
+                    Dismiss
+                  </button>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void requestPermission()}
-                  className="w-full h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px]"
-                >
-                  <RefreshCw className="w-3 h-3 mr-1.5" />
-                  Recheck Precise GPS
-                </Button>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => setApproxToastDismissed(true)}
+                aria-label="Dismiss approximate location notice"
+                className="p-0.5 text-gray-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Floating Alerts Overlay (rendered AFTER map at z-[1100] so it sits cleanly above Leaflet controls) */}
+        {(permissionState === 'prompt' || permissionState === 'denied' || milestoneBanner || stopError || error || reclaimGridId) && (
+          <div className="absolute top-3 left-14 right-3 z-[1100] flex flex-col gap-1.5 pointer-events-none items-center">
             {reclaimGridId && (
               <div className="pointer-events-auto max-w-sm w-full flex items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-[#1a1107]/95 px-3 py-2 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur">
                 <span>
@@ -867,22 +879,12 @@ export default function LiveRunPage() {
               ) : (
                 <Button 
                   size="lg" 
-                  className={`w-full h-12 rounded-xl shadow-lg font-black text-base transition-all ${
-                    isApproximate || !isPreciseReady
-                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40'
-                      : 'bg-[#2dd4bf] hover:bg-[#14b8a6] text-[#071011]'
-                  }`}
+                  className="w-full h-12 rounded-xl shadow-lg bg-[#2dd4bf] hover:bg-[#14b8a6] text-[#071011] font-black text-base transition-all"
                   onClick={handleStartRun} 
                   disabled={isProcessing}
                 >
                   <Play className="h-5 w-5 mr-2 fill-current" />
-                  {isProcessing
-                    ? 'Starting Tracker…'
-                    : isApproximate && location
-                      ? `Precise GPS Required (±${Math.round(location.accuracy)}m)`
-                      : !isPreciseReady
-                        ? 'Waiting for Precise GPS…'
-                        : 'Start Workout'}
+                  {isProcessing ? 'Starting Tracker…' : 'Start Workout'}
                 </Button>
               )
             ) : (

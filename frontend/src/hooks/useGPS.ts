@@ -250,15 +250,19 @@ export function useGPS(active: boolean = true) {
             handleGeoError(err);
             resolve(false);
           } else {
-            // Permission granted, but high-accuracy satellite fix timed out; keep high-accuracy watcher retrying
+            // Permission granted, high-accuracy timed out; try fused/approximate fix and keep watcher running
             setPermissionState('granted');
-            setError('Waiting for Precise GPS lock. Make sure "Precise Location" is ON in browser settings.');
             lastWatchRestartAtRef.current = Date.now();
             setWatchGeneration((g) => g + 1);
-            resolve(false);
+            navigator.geolocation.getCurrentPosition(
+              (coarsePos) => applyPosition(coarsePos, false, true),
+              () => {},
+              { enableHighAccuracy: false, timeout: 6000, maximumAge: 5000 }
+            );
+            resolve(true);
           }
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
       );
     });
   }, [geolocationAvailable, handlePosition, handleGeoError, applyPosition]);
@@ -275,12 +279,24 @@ export function useGPS(active: boolean = true) {
           handlePosition(pos);
         },
         (err) => {
-          pollInFlightRef.current = false;
           if (err.code === err.PERMISSION_DENIED) {
+            pollInFlightRef.current = false;
             handleGeoError(err);
+            return;
           }
+          // High-accuracy GPS timed out; fall back to fused/network location so tracking isn't blocked
+          navigator.geolocation.getCurrentPosition(
+            (coarsePos) => {
+              pollInFlightRef.current = false;
+              applyPosition(coarsePos, false, true);
+            },
+            () => {
+              pollInFlightRef.current = false;
+            },
+            { enableHighAccuracy: false, timeout: 5000, maximumAge: 1500 }
+          );
         },
-        { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
       );
     };
 

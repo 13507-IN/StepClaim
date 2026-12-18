@@ -37,29 +37,32 @@ export interface LeafletMapProps {
 
 const TILE_PROVIDERS = {
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    className: '',
-  },
-  streets: {
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    className: '',
-  },
-  osm: {
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    subdomains: 'abc',
+    subdomains: '',
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     className: 'map-tiles-dark',
+    label: 'Dark',
+  },
+  streets: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    subdomains: '',
+    attribution:
+      'Tiles &copy; Esri &mdash; OpenStreetMap contributors',
+    className: '',
+    label: 'Streets',
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    subdomains: '',
+    attribution:
+      'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    className: '',
+    label: 'Satellite',
   },
 } as const;
 
-type TileStyle = 'dark' | 'streets' | 'osm';
+type TileStyle = keyof typeof TILE_PROVIDERS;
 
 export default function LeafletMap({
   center,
@@ -93,7 +96,9 @@ export default function LeafletMap({
   useEffect(() => {
     if (tileErrorCount >= 4) {
       setTileErrorCount(0);
-      setTileStyle((prev) => (prev === 'dark' ? 'streets' : prev === 'streets' ? 'osm' : 'dark'));
+      setTileStyle((prev) =>
+        prev === 'dark' ? 'streets' : prev === 'streets' ? 'satellite' : 'dark',
+      );
     }
   }, [tileErrorCount]);
 
@@ -157,7 +162,7 @@ export default function LeafletMap({
         <TileLayer
           key={effectiveUrl}
           url={effectiveUrl}
-          subdomains={provider.subdomains}
+          {...(provider.subdomains ? { subdomains: provider.subdomains } : {})}
           attribution={process.env.NEXT_PUBLIC_MAP_ATTRIBUTION || provider.attribution}
           className={effectiveClass}
           maxZoom={19}
@@ -326,14 +331,14 @@ export default function LeafletMap({
             type="button"
             onClick={() =>
               setTileStyle((prev) =>
-                prev === 'dark' ? 'streets' : prev === 'streets' ? 'osm' : 'dark',
+                prev === 'dark' ? 'streets' : prev === 'streets' ? 'satellite' : 'dark',
               )
             }
             className="flex items-center gap-1 rounded-full bg-black/85 border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-gray-200 shadow-lg backdrop-blur-md hover:bg-black"
             title="Switch map layer style"
           >
             <Layers className="w-3.5 h-3.5 text-[#2dd4bf]" />
-            {tileStyle === 'dark' ? 'Dark' : tileStyle === 'streets' ? 'Streets' : 'OSM'}
+            {provider.label}
           </button>
         </div>
       )}

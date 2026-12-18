@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import { corsOrigins, env } from './config/env';
+import { isOriginAllowed, env } from './config/env';
 import { apiRoutes } from './routes';
 import { initSocketServer } from './socket';
 import { disconnectRedis } from './config/redis';
@@ -40,8 +40,11 @@ async function bootstrap(): Promise<void> {
   try {
     // 1. Register Core Fastify Plugins
     await fastify.register(cors, {
-      origin: corsOrigins,
+      origin: (origin, cb) => {
+        cb(null, isOriginAllowed(origin));
+      },
       methods: ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-key', 'X-Requested-With'],
       credentials: true,
     });
 
@@ -55,7 +58,7 @@ async function bootstrap(): Promise<void> {
       if (
         isStateChangingMethod &&
         origin &&
-        !corsOrigins.includes(origin)
+        !isOriginAllowed(origin)
       ) {
         return reply
           .status(403)

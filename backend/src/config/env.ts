@@ -69,8 +69,33 @@ function parseEnv(): Env {
 
 export const env = parseEnv();
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://www.stepclaim.cv',
+  'https://stepclaim.cv',
+  'https://www.stepclaim.app',
+  'https://stepclaim.app',
+  'https://stepclaim.vercel.app',
+];
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
 /** Comma-separated explicit origins shared by HTTP and Socket.IO CORS. */
-export const corsOrigins = env.CORS_ORIGIN
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+export const corsOrigins = Array.from(
+  new Set([
+    ...env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean),
+    ...DEFAULT_ALLOWED_ORIGINS,
+  ]),
+);
+
+const VERCEL_PREVIEW_RE = /^https:\/\/stepclaim(?:-[a-z0-9-]+)?\.vercel\.app$/i;
+
+export function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  if (corsOrigins.some((allowed) => allowed.toLowerCase() === normalized.toLowerCase())) {
+    return true;
+  }
+  return VERCEL_PREVIEW_RE.test(normalized);
+}

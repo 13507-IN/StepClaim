@@ -9,6 +9,7 @@ import { useUserStore, calculateSteps } from '@/store/useUserStore';
 import { runService, RunHistoryItem } from '@/services/run.api';
 import { territoryService, Territory } from '@/services/territory.api';
 import { TerritoryBattleFeed } from '@/components/battles/territory-battle-feed';
+import { CommunityStats } from '@/components/shared/community-stats';
 
 type ActivityItem = 
   | { type: 'RUN'; data: RunHistoryItem; timestamp: Date }
@@ -151,6 +152,9 @@ export default function DashboardOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Live Community Growth Pulse */}
+      <CommunityStats variant="dashboard" />
 
       {/* Territory Battle Feed & Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

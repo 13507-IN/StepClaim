@@ -8,6 +8,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Bike, Footprints, Hexagon, MapPin,
 import { useUserStore } from '@/store/useUserStore';
 import { SiteHeader } from '@/components/layout/site-header';
 import { SiteFooter } from '@/components/layout/footer';
+import { CommunityStats } from '@/components/shared/community-stats';
 
 const stages = [
   { name: 'Track', title: 'Record your route', description: 'Choose a run, walk, or ride and use the live map to record your route with GPS.', icon: Route },
@@ -72,6 +73,8 @@ export default function LandingPage() {
             </Link>
           </div>
         </section>
+
+        <CommunityStats variant="landing" />
 
         <section className="home-how" id="how-it-works" tabIndex={-1} aria-labelledby="how-title">
           <div className="site-wrap home-how-grid">

@@ -30,6 +30,23 @@ interface PresenceState {
 
 const livePresenceByUserId = new Map<string, PresenceState>();
 const lastLocationUpdateByUserId = new Map<string, number>();
+const connectedSocketsByUserId = new Map<string, number>();
+
+/**
+ * Returns the exact number of unique authenticated users currently online via Socket.IO
+ * or actively transmitting GPS coordinates within the last 2 minutes.
+ */
+export function getOnlineUserCount(): number {
+  const now = Date.now();
+  const activeIds = new Set<string>();
+  for (const [uid, count] of connectedSocketsByUserId.entries()) {
+    if (count > 0) activeIds.add(uid);
+  }
+  for (const [uid, presence] of livePresenceByUserId.entries()) {
+    if (now - presence.updatedAt <= 120_000) activeIds.add(uid);
+  }
+  return activeIds.size;
+}
 
 /**
  * Register gameplay event listeners for a newly connected Socket.IO client.
@@ -38,9 +55,10 @@ export function registerSocketHandlers(socket: Socket): void {
   const userId = socket.data.userId;
   const username = socket.data.username;
 
-  // Join personal notification room so rival territory steal alerts reach this player immediately
+  // Join personal notification room and track active online count
   if (userId) {
     socket.join(`user:${userId}`);
+    connectedSocketsByUserId.set(userId, (connectedSocketsByUserId.get(userId) ?? 0) + 1);
   }
 
   // Active track user's current spatial H3 room to optimize socket broadcasts
@@ -208,6 +226,14 @@ export function registerSocketHandlers(socket: Socket): void {
   });
 
   socket.on('disconnect', () => {
+    if (userId) {
+      const nextCount = (connectedSocketsByUserId.get(userId) ?? 1) - 1;
+      if (nextCount <= 0) {
+        connectedSocketsByUserId.delete(userId);
+      } else {
+        connectedSocketsByUserId.set(userId, nextCount);
+      }
+    }
     livePresenceByUserId.delete(userId);
     lastLocationUpdateByUserId.delete(userId);
     socket.broadcast.emit('USER_DISCONNECTED', { userId });

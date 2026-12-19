@@ -6,6 +6,7 @@ import { leaderboardRoutes } from './leaderboard.routes';
 import { socialRoutes } from './social.routes';
 import { profileRoutes } from './profile.routes';
 import { notificationRoutes } from './notification.routes';
+import { statsRoutes } from './stats.routes';
 
 /**
  * Fastify plugin combining and registering all StepClaim API routes under /api/v1.
@@ -13,6 +14,9 @@ import { notificationRoutes } from './notification.routes';
 export async function apiRoutes(fastify: FastifyInstance): Promise<void> {
   // Unprotected / Auth routes
   fastify.register(authRoutes, { prefix: '/auth' });
+
+  // Public community growth stats
+  fastify.register(statsRoutes, { prefix: '/stats' });
 
   // Protected game routes
   fastify.register(runRoutes, { prefix: '/runs' });

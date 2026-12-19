@@ -39,7 +39,10 @@ export function CaptureReplayPlayer({
   }, [onCanvasReady]);
 
   // Reset replay when format or run changes
-  useEffect(() => {
+  const replayKey = JSON.stringify([stats.runId, format, autoPlay, stats.routePath.length]);
+  const [previousReplayKey, setPreviousReplayKey] = useState(replayKey);
+  if (previousReplayKey !== replayKey) {
+    setPreviousReplayKey(replayKey);
     if (stats.routePath.length >= 2 && autoPlay) {
       setProgress(0);
       setPlaying(true);
@@ -47,7 +50,7 @@ export function CaptureReplayPlayer({
       setProgress(1);
       setPlaying(false);
     }
-  }, [stats.runId, format, autoPlay, stats.routePath.length]);
+  }
 
   // Render frame whenever progress or prepared geometry updates
   useEffect(() => {

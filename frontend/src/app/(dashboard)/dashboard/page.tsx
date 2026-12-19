@@ -76,22 +76,21 @@ export default function DashboardOverview() {
   return (
     <div className="relative z-10 mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 md:space-y-10 md:p-10">
       {/* Header */}
-      <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-col items-start justify-between gap-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:flex-row sm:items-center sm:p-6">
         <div>
-          <p className="mb-2 text-sm text-[#949494]">Your territory</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Overview</h1>
-          <p className="mt-2 text-sm text-[#b4b4b4] sm:text-base">Every outing adds to your story, {user.username}.</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Overview</h1>
+          <p className="mt-2 text-sm text-[#b4b4b4] sm:text-base">Your route history and territory progress.</p>
         </div>
-        <Link href="/run">
-          <Button size="lg" className="h-10 rounded-full px-5 font-semibold sm:px-6">
+        <Button asChild size="lg" className="w-full shrink-0 px-5 sm:w-auto sm:px-6">
+          <Link href="/run">
             <Activity className="mr-2 h-5 w-5" />
             Start a new run
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-5 gap-3 sm:gap-4">
         <Card className="border-[#20282b] bg-[#121719]">
           <CardHeader className="pb-1 sm:pb-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-[#b4b4b4]">Total distance</CardTitle>

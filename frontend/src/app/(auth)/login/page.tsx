@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
 import { useUserStore } from '@/store/useUserStore';
 import { authService, getApiErrorMessage } from '@/services/auth.api';
 import { useRouter } from 'next/navigation';
@@ -48,52 +48,54 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Abstract Background Shapes */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-[var(--color-primary)]/20 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-[var(--color-accent)]/20 blur-[100px] rounded-full pointer-events-none" />
-
-      <Card className="w-full max-w-md glass-panel relative z-10">
-        <CardHeader className="space-y-2 text-center">
-          <CardTitle className="text-3xl font-bold tracking-tight">Welcome Back</CardTitle>
-          <CardDescription>
-            Enter your credentials to access StepClaim.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {error && (
-              <div className="p-3 text-sm text-white bg-[var(--color-destructive)]/80 rounded-md">
-                {error}
-              </div>
-            )}
-            <div className="space-y-1">
-              <Input
-                type="email"
-                placeholder="Email address"
-                {...register('email')}
-              />
-              {errors.email && <p className="text-xs text-[var(--color-destructive)]">{errors.email.message}</p>}
+    <Card className="auth-card">
+      <CardHeader className="space-y-2 text-center">
+        <h1 className="text-3xl font-bold tracking-tight">Log in</h1>
+        <CardDescription>
+          Access your map and activity history.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {error && (
+            <div role="alert" className="rounded-lg border border-rose-400/40 bg-rose-950/60 p-3 text-sm text-rose-100">
+              {error}
             </div>
-            <div className="space-y-1">
-              <Input
-                type="password"
-                placeholder="Password"
-                {...register('password')}
-              />
-              {errors.password && <p className="text-xs text-[var(--color-destructive)]">{errors.password.message}</p>}
-            </div>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Signing In...' : 'Sign In'}
-            </Button>
-          </form>
-        </CardContent>
-        <CardFooter className="flex justify-center">
-          <p className="text-sm text-[var(--color-foreground)]/60">
-            Don&apos;t have an account? <Link href="/register" className="text-[var(--color-primary)] hover:underline font-medium">Sign Up</Link>
-          </p>
-        </CardFooter>
-      </Card>
-    </div>
+          )}
+          <div className="space-y-1">
+            <label htmlFor="email" className="text-sm font-medium">Email address</label>
+            <Input
+              type="email"
+              id="email"
+              autoComplete="email"
+              aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? "email-error" : undefined}
+              {...register('email')}
+            />
+            {errors.email && <p id="email-error" className="text-xs text-[var(--color-destructive)]">{errors.email.message}</p>}
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="password" className="text-sm font-medium">Password</label>
+            <Input
+              type="password"
+              id="password"
+              autoComplete="current-password"
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? "password-error" : undefined}
+              {...register('password')}
+            />
+            {errors.password && <p id="password-error" className="text-xs text-[var(--color-destructive)]">{errors.password.message}</p>}
+          </div>
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading ? 'Signing In...' : 'Log in'}
+          </Button>
+        </form>
+      </CardContent>
+      <CardFooter className="flex justify-center">
+        <p className="text-sm text-[var(--color-foreground)]/60">
+          Don&apos;t have an account? <Link href="/register" className="text-[var(--color-primary)] hover:underline font-medium">Create an account</Link>
+        </p>
+      </CardFooter>
+    </Card>
   );
 }

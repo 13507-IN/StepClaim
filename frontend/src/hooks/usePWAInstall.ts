@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -22,7 +22,11 @@ function setDeferredPromptGlobal(event: BeforeInstallPromptEvent | null) {
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(deferredPromptCache);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const isIOS = useSyncExternalStore(
+    () => () => undefined,
+    () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as Window & { MSStream?: unknown }).MSStream,
+    () => false,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -33,11 +37,7 @@ export function usePWAInstall() {
       setIsStandalone(standaloneMedia || iosStandalone);
     };
 
-    checkStandalone();
-
-    const ua = window.navigator.userAgent;
-    const iosDevice = /iPad|iPhone|iPod/.test(ua) && !(window as Window & { MSStream?: unknown }).MSStream;
-    setIsIOS(iosDevice);
+    const frame = requestAnimationFrame(checkStandalone);
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -57,6 +57,7 @@ export function usePWAInstall() {
     mediaQuery?.addEventListener?.('change', checkStandalone);
 
     return () => {
+      cancelAnimationFrame(frame);
       promptListeners.delete(setDeferredPrompt);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onAppInstalled);

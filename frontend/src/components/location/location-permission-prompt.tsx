@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MapPin, ShieldCheck, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { LocationPermissionState } from '@/hooks/useGPS';
@@ -27,40 +27,35 @@ export function LocationPermissionPrompt({
 
   const effectiveState = externalState ?? internalState;
 
-  const checkPermission = useCallback(() => {
-    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
-      setInternalState('unsupported');
-      return;
-    }
-
-    if ('permissions' in navigator && navigator.permissions?.query) {
-      navigator.permissions
-        .query({ name: 'geolocation' })
-        .then((status) => {
-          setInternalState(status.state as LocationPermissionState);
-          status.onchange = () => {
-            setInternalState(status.state as LocationPermissionState);
-          };
-        })
-        .catch(() => {
-          // Browsers like iOS Safari don't support permissions.query('geolocation');
-          // treat as 'prompt' on first visit unless already dismissed.
-          setInternalState('prompt');
-        });
-    } else {
-      setInternalState('prompt');
-    }
-  }, []);
-
   useEffect(() => {
-    if (!externalState) {
-      checkPermission();
-    }
-    if (typeof window !== 'undefined') {
-      const wasDismissed = sessionStorage.getItem(DISMISS_SESSION_KEY) === '1';
-      setDismissed(wasDismissed);
-    }
-  }, [externalState, checkPermission]);
+    let cancelled = false;
+    let permission: PermissionStatus | undefined;
+    const frame = requestAnimationFrame(() => {
+      setDismissed(sessionStorage.getItem(DISMISS_SESSION_KEY) === '1');
+      if (externalState) return;
+      if (!('geolocation' in navigator)) {
+        setInternalState('unsupported');
+        return;
+      }
+      if (!navigator.permissions?.query) {
+        setInternalState('prompt');
+        return;
+      }
+      void navigator.permissions.query({ name: 'geolocation' }).then((status) => {
+        if (cancelled) return;
+        permission = status;
+        setInternalState(status.state);
+        status.onchange = () => setInternalState(status.state);
+      }).catch(() => {
+        if (!cancelled) setInternalState('prompt');
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      if (permission) permission.onchange = null;
+    };
+  }, [externalState]);
 
   const handleEnable = async () => {
     setRequesting(true);

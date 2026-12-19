@@ -52,20 +52,16 @@ export function TerritoryBattleFeed({ compact = false, limit = 25 }: TerritoryBa
   const [loading, setLoading] = useState(true);
   const [testSent, setTestSent] = useState(false);
 
-  const loadBattles = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [items, bounties] = await Promise.all([
-        territoryService.getBattleFeed(filter, limit),
-        territoryService.getActiveBounties().catch(() => []),
-      ]);
+  const loadBattles = useCallback(() => {
+    return Promise.all([
+      territoryService.getBattleFeed(filter, limit),
+      territoryService.getActiveBounties().catch(() => []),
+    ]).then(([items, bounties]) => {
       setBattles(items);
       setBountyCount(bounties.length);
-    } catch (err) {
-      console.error('Failed to load battle feed:', err);
-    } finally {
-      setLoading(false);
-    }
+    }).catch((error) => {
+      console.error('Failed to load battle feed:', error);
+    }).finally(() => setLoading(false));
   }, [filter, limit]);
 
   useEffect(() => {
@@ -196,7 +192,7 @@ export function TerritoryBattleFeed({ compact = false, limit = 25 }: TerritoryBa
 
           <button
             type="button"
-            onClick={() => void loadBattles()}
+            onClick={() => { setLoading(true); void loadBattles(); }}
             aria-label="Refresh battle feed"
             className="p-2 rounded-lg text-[#949494] hover:text-white hover:bg-white/5 transition"
           >

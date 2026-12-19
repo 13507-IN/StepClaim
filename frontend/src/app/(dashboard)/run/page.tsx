@@ -21,7 +21,7 @@ import {
 } from '@/lib/workoutAlerts';
 import { useSocket } from '@/hooks/useSocket';
 import { runService } from '@/services/run.api';
-import { authService } from '@/services/auth.api';
+import { getApiErrorMessage, authService } from '@/services/auth.api';
 import { cellToLatLng } from 'h3-js';
 import type { ReclaimBountyItem } from '@/services/territory.api';
 
@@ -56,12 +56,17 @@ export default function LiveRunPage() {
   const [milestoneBanner, setMilestoneBanner] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const param = new URLSearchParams(window.location.search).get('reclaim');
-    if (param) {
+    const readReclaimTarget = () => {
+      const param = new URLSearchParams(window.location.search).get('reclaim');
       setReclaimGridId(param);
-      setFocusTargetHex(true);
-    }
+      setFocusTargetHex(Boolean(param));
+    };
+    const frame = requestAnimationFrame(readReclaimTarget);
+    window.addEventListener('popstate', readReclaimTarget);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('popstate', readReclaimTarget);
+    };
   }, []);
 
   // Request GPS when component mounts
@@ -78,11 +83,11 @@ export default function LiveRunPage() {
   const [approxToastDismissed, setApproxToastDismissed] = useState(false);
 
   // Re-show the toast if GPS recovers to precise and later drops back to approximate
-  useEffect(() => {
-    if (!isApproximate) {
-      setApproxToastDismissed(false);
-    }
-  }, [isApproximate]);
+  const [previousApproximate, setPreviousApproximate] = useState(isApproximate);
+  if (previousApproximate !== isApproximate) {
+    setPreviousApproximate(isApproximate);
+    if (!isApproximate) setApproxToastDismissed(false);
+  }
   const estimatedSpeedKmh = location ? location.speed : null;
   const lat = location?.latitude;
   const lng = location?.longitude;
@@ -311,12 +316,15 @@ export default function LiveRunPage() {
 
   // Screen Wake Lock API to prevent mobile phone screen from sleeping and halting GPS
   useEffect(() => {
-    let wakeLock: any = null;
+    let wakeLock: WakeLockSentinel | null = null;
+    let cancelled = false;
 
     async function acquireLock() {
       if (typeof window !== 'undefined' && 'wakeLock' in navigator && isRunning && !isPaused) {
         try {
-          wakeLock = await (navigator as any).wakeLock.request('screen');
+          const acquired = await navigator.wakeLock.request('screen');
+          if (cancelled) await acquired.release();
+          else wakeLock = acquired;
         } catch {
           // Wake lock unavailable or denied
         }
@@ -334,6 +342,7 @@ export default function LiveRunPage() {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (wakeLock) {
         wakeLock.release().catch(() => {});
@@ -372,7 +381,7 @@ export default function LiveRunPage() {
 
       const sendViaRest = () => {
         runService.sendLocation(locationPayload)
-          .then((data: any) => {
+          .then((data) => {
             const incoming: string[] =
               data?.captureResult?.gridIds && data.captureResult.gridIds.length > 0
                 ? data.captureResult.gridIds
@@ -453,9 +462,9 @@ export default function LiveRunPage() {
       if (socket) {
         socket.emit('RUN_STARTED', { runId: run.id });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to start run:', err);
-      const msg = err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to start workout. Please check your connection.';
+      const msg = getApiErrorMessage(err, 'Failed to start workout. Please check your connection.');
       setStartError(msg);
     } finally {
       setIsProcessing(false);
@@ -551,15 +560,15 @@ export default function LiveRunPage() {
 
   const userHeight = user?.height || 175;
   const userWeight = user?.weight || 70;
-  const liveSteps = calculateSteps(distance, userHeight, activityTypeRef.current);
-  const liveCalories = calculateCalories(distance, userWeight, activityTypeRef.current);
-  const strideLengthMeters = calculateStepLength(userHeight, activityTypeRef.current);
+  const liveSteps = calculateSteps(distance, userHeight, activityType);
+  const liveCalories = calculateCalories(distance, userWeight, activityType);
+  const strideLengthMeters = calculateStepLength(userHeight, activityType);
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-9.5rem)] md:h-full w-full relative p-2 sm:p-3 md:p-4 gap-2 md:gap-3">
+    <div className="flex flex-col min-h-full w-full relative md:h-full p-2 sm:p-3 md:p-4 gap-2 md:gap-3">
       {/* Top Status & Quick Controls Bar (sits cleanly above map with zero overlap against zoom buttons or map tiles) */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           {gpsLoading ? (
             <button
               type="button"
@@ -573,7 +582,7 @@ export default function LiveRunPage() {
               type="button"
               onClick={() => void requestPermission()}
               title="Tap to refresh GPS lock"
-              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-sm cursor-pointer truncate max-w-[210px] sm:max-w-none ${getSignalBadgeColor()}`}
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border backdrop-blur-md shadow-sm cursor-pointer truncate max-w-full sm:max-w-none ${getSignalBadgeColor()}`}
             >
               GPS {signalQuality}{location ? ` (±${Math.round(location.accuracy)}m • #${fixCount})` : ''}
             </button>
@@ -616,7 +625,7 @@ export default function LiveRunPage() {
       </div>
 
       {/* Map Container (explicit inset-0 wrapper guarantees concrete pixel height for Leaflet on mobile & desktop) */}
-      <div className="flex-1 w-full min-h-[300px] sm:min-h-[360px] relative rounded-2xl overflow-hidden shadow-2xl border border-[var(--color-border)] bg-[#0a0d0f]">
+      <div className="flex-1 w-full min-h-[clamp(210px,40dvh,380px)] relative rounded-2xl overflow-hidden shadow-2xl border border-[var(--color-border)] bg-[#0a0d0f]">
         <div className="absolute inset-0 z-0">
           <DynamicMap 
             center={mapCenter} 
@@ -749,7 +758,7 @@ export default function LiveRunPage() {
       <Card className="glass-panel shrink-0 p-3 md:p-4 shadow-2xl border-white/10 rounded-2xl">
         <CardContent className="p-0 flex flex-col gap-3">
           {/* Top Activity Selector & Status Bar */}
-          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+          <div className="flex flex-wrap items-center gap-2 justify-between border-b border-white/10 pb-2.5">
             {!isRunning && !activeRunId ? (
               <>
                 <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Mode</span>
@@ -758,7 +767,7 @@ export default function LiveRunPage() {
                     <button
                       key={type}
                       onClick={() => setActivityType(type)}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                      className={`min-h-11 px-2.5 py-1 text-xs font-bold rounded-md transition-all ${
                         activityType === type
                           ? 'bg-[var(--color-primary)] text-white shadow-sm'
                           : 'text-gray-400 hover:text-white'
@@ -813,7 +822,7 @@ export default function LiveRunPage() {
           </div>
 
           {/* Secondary Telemetry: 4 balanced compact columns */}
-          <div className="grid grid-cols-4 gap-1.5 text-center py-0.5">
+          <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-1.5 text-center py-0.5">
             {/* Timer */}
             <div className="flex flex-col items-center bg-white/[0.02] p-1.5 rounded-lg border border-white/5">
               <span className="text-[9px] md:text-[10px] font-medium text-gray-400 flex items-center gap-0.5 uppercase tracking-wider">

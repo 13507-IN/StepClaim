@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { apiClient } from '@/lib/apiClient';
+import { getApiErrorMessage } from '@/services/auth.api';
 
 interface RivalItem {
   id: string;
@@ -23,16 +24,11 @@ export function RaceChallengePanel() {
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const loadRivals = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient.get<{ success: boolean; data: RivalItem[] }>('/notifications/rivals');
-      setRivals(res.data?.data || []);
-    } catch {
-      // ignore if unavailable
-    } finally {
-      setLoading(false);
-    }
+  const loadRivals = useCallback(() => {
+    return apiClient.get<{ success: boolean; data: RivalItem[] }>('/notifications/rivals')
+      .then((response) => setRivals(response.data?.data || []))
+      .catch(() => setRivals([]))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -59,10 +55,10 @@ export function RaceChallengePanel() {
             : `Live race challenge sent to @${res.data?.data?.targetUsername || clean} (they'll see it in-app when online).`,
       });
       if (clean === customUsername.trim()) setCustomUsername('');
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback({
         type: 'err',
-        text: err?.response?.data?.message || err?.message || 'Could not send challenge.',
+        text: getApiErrorMessage(err, 'Could not send challenge.'),
       });
     } finally {
       setSendingTo(null);

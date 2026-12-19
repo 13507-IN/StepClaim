@@ -54,7 +54,6 @@ export function useGPS(active: boolean = true) {
   // Query browser geolocation permission status upfront so UI can prompt before starting
   useEffect(() => {
     if (typeof window === 'undefined' || !geolocationAvailable) {
-      setPermissionState('unsupported');
       return;
     }
 
@@ -86,8 +85,6 @@ export function useGPS(active: boolean = true) {
             setPermissionState((prev) => (prev === 'unknown' ? 'prompt' : prev));
           }
         });
-    } else {
-      setPermissionState('prompt');
     }
 
     return () => {
@@ -98,7 +95,7 @@ export function useGPS(active: boolean = true) {
     };
   }, [geolocationAvailable]);
 
-  const applyPosition = useCallback((position: GeolocationPosition, isWatch: boolean, isCoarseFallback: boolean) => {
+  const applyPosition = useCallback((position: GeolocationPosition, isWatch: boolean) => {
     const accuracy = position.coords.accuracy;
     const now = Date.now();
 
@@ -189,11 +186,11 @@ export function useGPS(active: boolean = true) {
   }, []);
 
   const handlePosition = useCallback((position: GeolocationPosition) => {
-    applyPosition(position, false, false);
+    applyPosition(position, false);
   }, [applyPosition]);
 
   const handleWatchPosition = useCallback((position: GeolocationPosition) => {
-    applyPosition(position, true, false);
+    applyPosition(position, true);
   }, [applyPosition]);
 
   const maybeRestartWatcher = useCallback(() => {
@@ -255,7 +252,7 @@ export function useGPS(active: boolean = true) {
             lastWatchRestartAtRef.current = Date.now();
             setWatchGeneration((g) => g + 1);
             navigator.geolocation.getCurrentPosition(
-              (coarsePos) => applyPosition(coarsePos, false, true),
+              (coarsePos) => applyPosition(coarsePos, false),
               () => {},
               { enableHighAccuracy: false, timeout: 6000, maximumAge: 5000 }
             );
@@ -288,7 +285,7 @@ export function useGPS(active: boolean = true) {
           navigator.geolocation.getCurrentPosition(
             (coarsePos) => {
               pollInFlightRef.current = false;
-              applyPosition(coarsePos, false, true);
+              applyPosition(coarsePos, false);
             },
             () => {
               pollInFlightRef.current = false;
@@ -373,7 +370,7 @@ export function useGPS(active: boolean = true) {
     ),
     loading: active && geolocationAvailable && !location && !error,
     signalQuality,
-    permissionState,
+    permissionState: !geolocationAvailable ? 'unsupported' as const : permissionState === 'unknown' && typeof navigator !== 'undefined' && !navigator.permissions?.query ? 'prompt' as const : permissionState,
     isApproximate,
     isPreciseReady,
     requestPermission,

@@ -2,6 +2,7 @@
 import { Outfit } from "next/font/google";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./site.css";
 import Providers from "@/components/providers";
 
 const outfit = Outfit({
@@ -28,11 +29,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0d0f",
+  themeColor: "#101613",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
 };
 

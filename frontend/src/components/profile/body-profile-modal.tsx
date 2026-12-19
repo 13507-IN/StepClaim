@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useUserStore, calculateStepLength } from '@/store/useUserStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Ruler, Weight, Footprints, Flame, Check, Sparkles, X } from 'lucide-react';
+import { Ruler, Weight, Footprints, Check, Sparkles, X } from 'lucide-react';
 
 interface BodyProfileModalProps {
   isOpen: boolean;

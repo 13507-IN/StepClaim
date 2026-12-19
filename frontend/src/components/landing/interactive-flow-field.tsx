@@ -178,7 +178,7 @@ export function InteractiveFlowField() {
         p.prevY = p.y;
 
         // Calculate flow angle via 2D Simplex Noise
-        let angle = simplex.noise2D(p.x * noiseScale, p.y * noiseScale + time) * Math.PI * 3;
+        const angle = simplex.noise2D(p.x * noiseScale, p.y * noiseScale + time) * Math.PI * 3;
 
         // Mouse deflection (interactive physics)
         if (mouseRef.current.active) {

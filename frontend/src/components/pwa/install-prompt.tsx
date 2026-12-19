@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,14 +14,12 @@ export function InstallPrompt() {
   const [dismissed, setDismissed] = useState(true);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const raw = localStorage.getItem(DISMISS_KEY);
-    if (!raw) {
-      setDismissed(false);
-      return;
-    }
-    const ts = Number(raw);
-    setDismissed(Number.isFinite(ts) && Date.now() - ts < DISMISS_TTL_MS);
+    const frame = requestAnimationFrame(() => {
+      const raw = localStorage.getItem(DISMISS_KEY);
+      const timestamp = raw ? Number(raw) : NaN;
+      setDismissed(Number.isFinite(timestamp) && Date.now() - timestamp < DISMISS_TTL_MS);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const handleDismiss = () => {
@@ -37,7 +36,9 @@ export function InstallPrompt() {
   return (
     <div className="fixed bottom-20 left-3 right-3 z-40 mx-auto max-w-md md:bottom-5 md:left-auto md:right-5">
       <div className="flex items-center gap-3 rounded-xl border border-[#20282b] bg-[#101518]/95 p-3.5 shadow-2xl backdrop-blur-md">
-        <img
+        <Image
+          width={40}
+          height={40}
           src="/icon-192x192.png"
           alt="StepClaim"
           className="h-10 w-10 shrink-0 rounded-lg border border-white/10"

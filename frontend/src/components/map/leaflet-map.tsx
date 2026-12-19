@@ -93,14 +93,12 @@ export default function LeafletMap({
   }, []);
 
   // Automatically fail over to secondary tile provider if primary tiles fail
-  useEffect(() => {
-    if (tileErrorCount >= 4) {
-      setTileErrorCount(0);
-      setTileStyle((prev) =>
-        prev === 'dark' ? 'streets' : prev === 'streets' ? 'satellite' : 'dark',
-      );
-    }
-  }, [tileErrorCount]);
+  if (tileErrorCount >= 4) {
+    setTileErrorCount(0);
+    setTileStyle((previous) =>
+      previous === 'dark' ? 'streets' : previous === 'streets' ? 'satellite' : 'dark',
+    );
+  }
 
   // Compute kilometer split markers along routePath
   const splits = useMemo(() => {

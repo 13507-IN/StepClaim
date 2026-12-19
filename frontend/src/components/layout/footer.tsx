@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Code2, ExternalLink, Hexagon, Info, Mail, MapPin } from 'lucide-react';
+import { ExternalLink, Hexagon, Mail } from 'lucide-react';
+import { Brand } from '@/components/layout/site-header';
 
 export function GitHubIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
@@ -61,100 +62,21 @@ export function SiteFooter({ compact = false }: SiteFooterProps) {
   }
 
   return (
-    <footer className="border-t border-white/10 bg-[#080b0d] text-[#a4b1b3]">
-      <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
-          {/* Brand */}
-          <div className="space-y-3 md:col-span-2">
-            <Link href="/" className="inline-flex items-center gap-2.5 font-black tracking-tight text-white">
-              <span className="flex h-8 w-8 items-center justify-center bg-[#2dd4bf] text-[#071011] [clip-path:polygon(25%_6%,75%_6%,100%_50%,75%_94%,25%_94%,0_50%)]">
-                <Hexagon className="h-4 w-4" />
-              </span>
-              <span className="text-lg">StepClaim</span>
-            </Link>
-            <p className="max-w-sm text-sm leading-relaxed text-[#949494]">
-              Movement makes the map. Turn everyday walks, runs, and rides into real-world hexagonal territory conquest.
-            </p>
-          </div>
-
-          {/* Explore & About */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
-              <Info className="h-3.5 w-3.5 text-[#2dd4bf]" />
-              About
-            </h3>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link href="/about" className="hover:text-white transition-colors">
-                  About StepClaim
-                </Link>
-              </li>
-              <li>
-                <Link href="/demo" className="hover:text-white transition-colors">
-                  Interactive Demo
-                </Link>
-              </li>
-              <li>
-                <Link href="/run" className="inline-flex items-center gap-1.5 hover:text-white transition-colors">
-                  <MapPin className="h-3.5 w-3.5 text-[#2dd4bf]" />
-                  Live Map
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Developer */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
-              <Code2 className="h-3.5 w-3.5 text-[#2dd4bf]" />
-              Developer
-            </h3>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link href="/developer" className="font-semibold text-[#2dd4bf] hover:underline">
-                  Rishiraj (Creator)
-                </Link>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/13507-IN"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
-                >
-                  <GitHubIcon className="h-3.5 w-3.5" />
-                  github.com/13507-IN
-                </a>
-              </li>
-              <li>
-                <a
-                  href="mailto:rishirajnatj@gmail.com"
-                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  rishirajnatj@gmail.com
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-10 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-[#6f7b7d] sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} StepClaim. Built with passion by Rishiraj.</p>
-          <div className="flex items-center gap-4">
-            <Link href="/about" className="hover:text-white transition-colors">
-              About
-            </Link>
-            <Link href="/developer" className="hover:text-white transition-colors">
-              Developer
-            </Link>
-            <Link href="/login" className="hover:text-white transition-colors">
-              Log in
-            </Link>
-          </div>
-        </div>
+    <footer className="site-footer">
+      <div className="site-wrap site-footer-layout">
+        <Brand />
+        <nav aria-label="Footer links">
+          <Link href="/about">About</Link>
+          <Link href="/demo">Demo</Link>
+          <Link href="/developer">Developer</Link>
+          <a href="https://github.com/13507-IN/StepClaim" target="_blank" rel="noreferrer">
+            <GitHubIcon /> GitHub
+          </a>
+          <a href="mailto:rishirajnatj@gmail.com"><Mail aria-hidden="true" /> Contact</a>
+        </nav>
       </div>
     </footer>
   );
 }
+
 export default SiteFooter;

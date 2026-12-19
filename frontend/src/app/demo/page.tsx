@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { SiteHeader } from '@/components/layout/site-header';
+import { SiteFooter } from '@/components/layout/footer';
 import { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   ChevronRight,
   Crosshair,
   Footprints,
-  Hexagon,
   Play,
   Shield,
   Swords,
@@ -87,31 +87,20 @@ export default function DemoPage() {
   const leaders = [...players].sort((a, b) => territoryCounts[b.id] - territoryCounts[a.id]);
 
   return (
-    <main className="min-h-[100svh] overflow-x-hidden bg-black px-4 pb-10 pt-4 text-white sm:px-6 lg:px-10">
-      <div className="mx-auto min-w-0 max-w-6xl">
-        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-[#1a1a1a] pb-4">
-          <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-[#b4b4b4] transition hover:text-white">
-            <ArrowLeft className="h-4 w-4" />
-            Back to StepClaim
-          </Link>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <span className="grid h-8 w-8 place-items-center bg-[#c6f24e] text-black [clip-path:polygon(25%_5%,75%_5%,100%_50%,75%_95%,25%_95%,0_50%)]">
-              <Hexagon className="h-4 w-4" />
-            </span>
-            <span className="hidden sm:inline">StepClaim demo</span>
-          </div>
-        </header>
+    <div className="public-page min-h-svh">
+      <SiteHeader />
+      <main id="main-content" tabIndex={-1} className="site-wrap min-w-0 pb-10">
 
         <section className="py-7 sm:py-10">
           <p className="text-sm text-[#b4b4b4]">Central Delhi · illustrative game day</p>
-          <h1 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight sm:text-3xl">See who owns the neighbourhood, and why.</h1>
+          <h1 className="mt-2 max-w-2xl text-[clamp(2rem,5.5vw,4rem)] font-semibold leading-tight tracking-tight">Explore the territory map</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#b4b4b4] sm:text-base">
             Eight runners move through the same area. Each completed route claims hexes. When two routes overlap, the newest completed claim wins the hex and starts a battle.
           </p>
         </section>
 
         <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start">
-          <div className="min-w-0 bg-[#111] p-4 sm:p-6">
+          <div className="min-w-0 rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 text-sm font-medium">
@@ -123,7 +112,7 @@ export default function DemoPage() {
                   <span className="text-xs text-[#b4b4b4]">{hexes.length} places in play</span>
             </div>
 
-            <div className="relative mt-5 overflow-hidden bg-[#080808] p-3 sm:p-6">
+            <div className="relative mt-5 overflow-hidden rounded-xl bg-[#111a14] p-3 sm:p-6">
               <div className="absolute inset-x-8 top-1/2 h-px bg-[#1a1a1a]" />
               <div className="absolute bottom-8 left-1/2 top-8 w-px bg-[#1a1a1a]" />
               <svg viewBox="0 0 700 460" className="relative z-10 block h-auto min-w-0 max-w-full" role="img" aria-label="Territory map with player-owned hexes">
@@ -164,7 +153,7 @@ export default function DemoPage() {
           </div>
 
           <aside className="space-y-4">
-            <div className="bg-[#111] p-5">
+            <div className="rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Swords className="h-4 w-4 text-[#e5a93b]" />
                 Daily battle
@@ -187,7 +176,7 @@ export default function DemoPage() {
               </button>
             </div>
 
-            <div className="bg-[#111] p-5">
+            <div className="rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <Trophy className="h-4 w-4 text-[#c6f24e]" />
@@ -210,24 +199,24 @@ export default function DemoPage() {
         </section>
 
         <section className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div className="bg-[#111] p-5">
+          <div className="rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5">
             <Users className="h-4 w-4 text-[#b4b4b4]" />
             <p className="mt-4 text-2xl font-semibold tabular-nums">8 active players</p>
             <p className="mt-1 text-sm text-[#b4b4b4]">Everyone shown on the board is out moving today.</p>
           </div>
-          <div className="bg-[#111] p-5">
+          <div className="rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5">
             <Footprints className="h-4 w-4 text-[#b4b4b4]" />
             <p className="mt-4 text-2xl font-semibold tabular-nums">37.0 km moved</p>
             <p className="mt-1 text-sm text-[#b4b4b4]">The total distance of all eight players today.</p>
           </div>
-          <div className="bg-[#111] p-5">
+          <div className="rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5">
             <Shield className="h-4 w-4 text-[#b4b4b4]" />
             <p className="mt-4 text-2xl font-semibold tabular-nums">{hexes.length} hexes owned</p>
             <p className="mt-1 text-sm text-[#b4b4b4]">All places are assigned. Battles transfer a hex from one player to another, so this total stays the same.</p>
           </div>
         </section>
 
-        <section className="mt-4 bg-[#111] p-5 sm:p-6">
+        <section className="mt-4 rounded-2xl border border-[var(--site-line)] bg-[var(--site-surface)] p-5 sm:p-6">
           <h2 className="text-base font-semibold">How to read a game day</h2>
           <div className="mt-4 grid gap-4 text-sm leading-6 text-[#b4b4b4] sm:grid-cols-3">
             <p><span className="font-medium text-white">1. Move.</span> Start a walk, run, or ride and StepClaim records a valid route.</p>
@@ -238,7 +227,8 @@ export default function DemoPage() {
             Create an account and claim your first place <ChevronRight className="h-4 w-4" />
           </Link>
         </section>
-      </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

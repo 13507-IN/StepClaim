@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { getApiErrorMessage } from '@/services/auth.api';
 import { apiClient } from '@/lib/apiClient';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -22,31 +23,20 @@ export function usePushNotifications() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const syncSubscriptionState = useCallback(async () => {
+  const syncSubscriptionState = useCallback(() => {
     if (
       typeof window === 'undefined' ||
       !('Notification' in window) ||
       !('serviceWorker' in navigator) ||
       !('PushManager' in window)
-    ) {
-      setIsSupported(false);
-      return;
-    }
+    ) return Promise.resolve();
 
-    setIsSupported(true);
-    setPermission(Notification.permission);
-
-    try {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      if (!reg) {
-        setIsSubscribed(false);
-        return;
-      }
-      const existing = await reg.pushManager.getSubscription();
-      setIsSubscribed(Boolean(existing));
-    } catch {
-      setIsSubscribed(false);
-    }
+    return navigator.serviceWorker.getRegistration('/').then(async (registration) => {
+      setIsSupported(true);
+      setPermission(Notification.permission);
+      const subscription = await registration?.pushManager.getSubscription();
+      setIsSubscribed(Boolean(subscription));
+    }).catch(() => setIsSubscribed(false));
   }, []);
 
   useEffect(() => {
@@ -104,9 +94,9 @@ export function usePushNotifications() {
 
       setIsSubscribed(true);
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Push subscription error:', err);
-      setError(err?.response?.data?.message || err?.message || 'Failed to enable push alerts.');
+      setError(getApiErrorMessage(err, 'Failed to enable push alerts.'));
       return false;
     } finally {
       setLoading(false);
@@ -125,8 +115,8 @@ export function usePushNotifications() {
         await apiClient.delete('/notifications/subscribe', { data: { endpoint } }).catch(() => {});
       }
       setIsSubscribed(false);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to disable push alerts.');
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, 'Failed to disable push alerts.'));
     } finally {
       setLoading(false);
     }
@@ -138,8 +128,8 @@ export function usePushNotifications() {
     try {
       await apiClient.post('/notifications/test');
       return true;
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Failed to send test alert.');
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, 'Failed to send test alert.'));
       return false;
     } finally {
       setLoading(false);

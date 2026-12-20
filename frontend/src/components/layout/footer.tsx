@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ExternalLink, Hexagon, Mail } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, Hexagon, Mail } from 'lucide-react';
 import { Brand } from '@/components/layout/site-header';
 
 export function GitHubIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
@@ -63,17 +63,60 @@ export function SiteFooter({ compact = false }: SiteFooterProps) {
 
   return (
     <footer className="site-footer">
-      <div className="site-wrap site-footer-layout">
-        <Brand />
-        <nav aria-label="Footer links">
-          <Link href="/about">About</Link>
-          <Link href="/demo">Demo</Link>
-          <Link href="/developer">Developer</Link>
-          <a href="https://github.com/13507-IN/StepClaim" target="_blank" rel="noreferrer">
-            <GitHubIcon /> GitHub
-          </a>
-          <a href="mailto:rishirajnatj@gmail.com"><Mail aria-hidden="true" /> Contact</a>
-        </nav>
+      <div className="site-wrap site-footer-main">
+        <div className="site-footer-brand-col">
+          <Brand />
+          <p className="site-footer-tagline">
+            Turn every outdoor run, walk, or ride into claimed Uber H3 resolution-10 territory.
+            Track with strict GPS, close loops to sweep tiles, and defend your turf in real time.
+          </p>
+          <div className="site-footer-builder">
+            <span>Crafted by</span>
+            <Link href="/developer" className="site-footer-dev-pill">
+              Rishiraj <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="site-footer-columns">
+          <nav aria-label="Product navigation" className="site-footer-col">
+            <h3>Explore</h3>
+            <Link href="/#how-it-works">How it works</Link>
+            <Link href="/demo">Interactive demo</Link>
+            <Link href="/run">Live map</Link>
+            <Link href="/battles">Territory battles</Link>
+            <Link href="/dashboard">Dashboard</Link>
+          </nav>
+
+          <nav aria-label="Account navigation" className="site-footer-col">
+            <h3>Get started</h3>
+            <Link href="/register">Create account</Link>
+            <Link href="/login">Sign in</Link>
+            <Link href="/profile">Your profile</Link>
+            <Link href="/settings">Settings</Link>
+          </nav>
+
+          <nav aria-label="Project and developer links" className="site-footer-col">
+            <h3>Project</h3>
+            <Link href="/about">About StepClaim</Link>
+            <Link href="/developer">Developer (Rishiraj)</Link>
+            <a href="https://github.com/13507-IN/StepClaim" target="_blank" rel="noreferrer">
+              <GitHubIcon /> GitHub <ExternalLink className="site-footer-ext" aria-hidden="true" />
+            </a>
+            <a href="mailto:rishirajnatj@gmail.com">
+              <Mail aria-hidden="true" /> Contact
+            </a>
+          </nav>
+        </div>
+      </div>
+
+      <div className="site-footer-bottom">
+        <div className="site-wrap site-footer-bottom-inner">
+          <p>&copy; {new Date().getFullYear()} StepClaim. All rights reserved.</p>
+          <p className="site-footer-meta">
+            <Hexagon aria-hidden="true" /> Uber H3 Res-10 &middot; GPS Territory Game
+          </p>
+        </div>
       </div>
     </footer>
   );

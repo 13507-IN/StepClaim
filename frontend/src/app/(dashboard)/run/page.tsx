@@ -23,7 +23,7 @@ import { useSocket } from '@/hooks/useSocket';
 import { runService } from '@/services/run.api';
 import { getApiErrorMessage, authService } from '@/services/auth.api';
 import { cellToLatLng } from 'h3-js';
-import type { ReclaimBountyItem } from '@/services/territory.api';
+import type { ReclaimBountyItem, Territory } from '@/services/territory.api';
 
 type ActivityType = 'WALKING' | 'RUNNING' | 'CYCLING';
 
@@ -48,6 +48,7 @@ export default function LiveRunPage() {
   const [startError, setStartError] = useState<string | null>(null);
 
   const [capturedTerritories, setCapturedTerritories] = useState<string[]>([]);
+  const [mapTerritories, setMapTerritories] = useState<Territory[]>([]);
   const [bounties, setBounties] = useState<ReclaimBountyItem[]>([]);
   const [reclaimGridId, setReclaimGridId] = useState<string | null>(null);
   const [focusTargetHex, setFocusTargetHex] = useState(false);
@@ -221,7 +222,7 @@ export default function LiveRunPage() {
     }
   }, [distance, durationSeconds, isRunning, isPaused, activeRunId, voiceEnabled, user?.height]);
 
-  // Fetch previously captured territories once authenticated token is ready
+  // Fetch your territories and all players' combat territories across the map
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -229,12 +230,14 @@ export default function LiveRunPage() {
     async function loadTerritories() {
       try {
         const { territoryService } = await import('@/services/territory.api');
-        const [territories, activeBounties] = await Promise.all([
+        const [myTerritories, allMapTerritories, activeBounties] = await Promise.all([
           territoryService.getMyTerritories(),
+          territoryService.getMapTerritories().catch(() => []),
           territoryService.getActiveBounties().catch(() => []),
         ]);
         if (!cancelled) {
-          setCapturedTerritories(territories.map(t => t.gridId));
+          setCapturedTerritories(myTerritories.map((t) => t.gridId));
+          setMapTerritories(allMapTerritories.length > 0 ? allMapTerritories : myTerritories);
           setBounties(activeBounties);
         }
       } catch (err) {
@@ -244,8 +247,12 @@ export default function LiveRunPage() {
       }
     }
     void loadTerritories();
+    const refreshTimer = setInterval(() => {
+      void loadTerritories();
+    }, 30_000);
     return () => {
       cancelled = true;
+      clearInterval(refreshTimer);
     };
   }, [token]);
 
@@ -264,16 +271,48 @@ export default function LiveRunPage() {
     }) => {
       const incoming = data.gridIds && data.gridIds.length > 0 ? data.gridIds : data.gridId ? [data.gridId] : [];
       if (incoming.length === 0) return;
-      setCapturedTerritories((prev) => {
-        const merged = new Set(prev);
-        let changed = false;
-        for (const id of incoming) {
-          if (!merged.has(id)) {
-            merged.add(id);
-            changed = true;
-          }
+      const incomingSet = new Set(incoming);
+      const isMine = data.ownerId === user?.id;
+
+      // Update global combat territory map ownership live
+      setMapTerritories((prev) => {
+        const nowIso = new Date().toISOString();
+        const byGrid = new Map(prev.map((t) => [t.gridId, t]));
+        for (const gridId of incoming) {
+          const existing = byGrid.get(gridId);
+          byGrid.set(gridId, {
+            id: existing?.id ?? gridId,
+            gridId,
+            ownerId: data.ownerId,
+            capturedAt: nowIso,
+            lastActivity: nowIso,
+            capturePoints: existing?.capturePoints ?? 100,
+            owner: {
+              id: data.ownerId,
+              username: data.username,
+              avatarUrl: existing?.owner?.avatarUrl ?? null,
+              level: existing?.owner?.level,
+            },
+          });
         }
-        return changed ? Array.from(merged) : prev;
+        return Array.from(byGrid.values());
+      });
+
+      // Keep your personal territory list accurate (add yours, remove if stolen by a rival)
+      setCapturedTerritories((prev) => {
+        if (isMine) {
+          const merged = new Set(prev);
+          let changed = false;
+          for (const id of incoming) {
+            if (!merged.has(id)) {
+              merged.add(id);
+              changed = true;
+            }
+          }
+          return changed ? Array.from(merged) : prev;
+        }
+        const filtered = prev.filter((id) => !incomingSet.has(id));
+        return filtered.length !== prev.length ? filtered : prev;
       });
 
       if (data.ownerId === user?.id) {
@@ -632,7 +671,9 @@ export default function LiveRunPage() {
             interactive={true} 
             routePath={routePath} 
             username={user?.username} 
+            currentUserId={user?.id}
             capturedTerritories={capturedTerritories}
+            mapTerritories={mapTerritories}
             bountyTerritories={[
               ...bounties.map((b) => ({
                 gridId: b.gridId,

@@ -20,6 +20,9 @@ export async function territoryRoutes(fastify: FastifyInstance): Promise<void> {
   // Get user-owned captured grids
   fastify.get('/mine', controller.mine);
 
+  // Get all captured territories across the map (all players)
+  fastify.get('/map', controller.mapOverview);
+
   // Fetch territory capture stats
   fastify.get('/stats', controller.stats);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -9,11 +9,13 @@ import {
   Polygon,
   Polyline,
   Tooltip,
+  useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { cellToBoundary } from 'h3-js';
-import { LocateFixed, Layers } from 'lucide-react';
+import { cellToBoundary, cellToLatLng } from 'h3-js';
+import { LocateFixed, Layers, Swords, ChevronUp, ChevronDown } from 'lucide-react';
 import { calculateDistance } from '@/lib/utils';
 import { MapUpdater } from './map-updater';
 
@@ -23,16 +25,77 @@ export interface BountyTerritory {
   stolenBy?: string;
 }
 
+export interface MapTerritoryItem {
+  gridId: string;
+  ownerId: string;
+  owner?: {
+    id: string;
+    username: string;
+    avatarUrl?: string | null;
+    level?: number;
+  } | null;
+}
+
 export interface LeafletMapProps {
   center: [number, number];
   interactive?: boolean;
   routePath?: [number, number][];
   username?: string;
+  currentUserId?: string;
   capturedTerritories?: string[];
+  mapTerritories?: MapTerritoryItem[];
   bountyTerritories?: BountyTerritory[];
   trackColor?: string;
   accuracy?: number;
   fitRouteBounds?: boolean;
+}
+
+const SELF_COLOR = '#2dd4bf';
+const RIVAL_COLORS = [
+  '#fb7185', // Coral rose
+  '#f97316', // Battle orange
+  '#a855f7', // Violet
+  '#eab308', // Gold
+  '#38bdf8', // Sky
+  '#ec4899', // Magenta
+];
+
+function getOwnerColor(ownerId: string, isMine: boolean): string {
+  if (isMine) return SELF_COLOR;
+  let hash = 0;
+  for (let i = 0; i < ownerId.length; i++) {
+    hash = (hash * 31 + ownerId.charCodeAt(i)) | 0;
+  }
+  return RIVAL_COLORS[Math.abs(hash) % RIVAL_COLORS.length];
+}
+
+function MapViewportBridge({
+  onZoomChange,
+  flyTarget,
+  onFlyHandled,
+}: {
+  onZoomChange: (zoom: number) => void;
+  flyTarget: { lat: number; lng: number; zoom: number; key: number } | null;
+  onFlyHandled: () => void;
+}) {
+  const map = useMap();
+
+  useMapEvents({
+    zoomend: () => onZoomChange(map.getZoom()),
+    load: () => onZoomChange(map.getZoom()),
+  });
+
+  useEffect(() => {
+    onZoomChange(map.getZoom());
+  }, [map, onZoomChange]);
+
+  useEffect(() => {
+    if (!flyTarget) return;
+    map.flyTo([flyTarget.lat, flyTarget.lng], flyTarget.zoom, { duration: 0.85 });
+    onFlyHandled();
+  }, [flyTarget, map, onFlyHandled]);
+
+  return null;
 }
 
 const TILE_PROVIDERS = {
@@ -69,7 +132,9 @@ export default function LeafletMap({
   interactive = true,
   routePath = [],
   username,
+  currentUserId,
   capturedTerritories = [],
+  mapTerritories = [],
   bountyTerritories = [],
   trackColor = '#2dd4bf',
   accuracy = 25,
@@ -78,6 +143,23 @@ export default function LeafletMap({
   const [tileStyle, setTileStyle] = useState<TileStyle>('dark');
   const [followUser, setFollowUser] = useState(true);
   const [tileErrorCount, setTileErrorCount] = useState(0);
+  const [zoom, setZoom] = useState(16);
+  const [showPlayersPanel, setShowPlayersPanel] = useState(false);
+  const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number; zoom: number; key: number } | null>(null);
+
+  const handleZoomChange = useCallback((nextZoom: number) => {
+    setZoom(nextZoom);
+  }, []);
+
+  const handleFlyHandled = useCallback(() => {
+    setFlyTarget(null);
+  }, []);
+
+  const flyToLocation = useCallback((lat: number, lng: number, targetZoom = 13) => {
+    setFollowUser(false);
+    setFlyTarget({ lat, lng, zoom: targetZoom, key: Date.now() });
+    setShowPlayersPanel(false);
+  }, []);
 
   // Fix Leaflet marker icon paths once on client
   useEffect(() => {
@@ -133,6 +215,114 @@ export default function LeafletMap({
     return out;
   }, [routePath]);
 
+  const bountyGridSet = useMemo(
+    () => new Set(bountyTerritories.map((b) => b.gridId)),
+    [bountyTerritories],
+  );
+
+  // Merge global territories + personal territories into a single deduplicated list
+  const mergedTerritories = useMemo(() => {
+    const byGrid = new Map<
+      string,
+      { gridId: string; ownerId: string; username: string; isMine: boolean; color: string }
+    >();
+
+    for (const t of mapTerritories) {
+      if (!t.gridId || bountyGridSet.has(t.gridId)) continue;
+      const isMine =
+        (Boolean(currentUserId) && t.ownerId === currentUserId) ||
+        (!currentUserId && Boolean(username) && t.owner?.username === username);
+      const ownerLabel = isMine ? username || 'You' : t.owner?.username || 'Rival';
+      byGrid.set(t.gridId, {
+        gridId: t.gridId,
+        ownerId: t.ownerId,
+        username: ownerLabel,
+        isMine,
+        color: getOwnerColor(t.ownerId, isMine),
+      });
+    }
+
+    const selfOwnerId = currentUserId || 'self';
+    for (const gridId of capturedTerritories) {
+      if (!gridId || bountyGridSet.has(gridId) || byGrid.has(gridId)) continue;
+      byGrid.set(gridId, {
+        gridId,
+        ownerId: selfOwnerId,
+        username: username || 'You',
+        isMine: true,
+        color: SELF_COLOR,
+      });
+    }
+
+    return Array.from(byGrid.values());
+  }, [mapTerritories, capturedTerritories, currentUserId, username, bountyGridSet]);
+
+  // Group territories by owner & ~10km spatial bucket so zoomed-out views display clickable player beacons
+  const ownerClusters = useMemo(() => {
+    const buckets = new Map<
+      string,
+      {
+        key: string;
+        ownerId: string;
+        username: string;
+        isMine: boolean;
+        color: string;
+        latSum: number;
+        lngSum: number;
+        count: number;
+      }
+    >();
+
+    for (const item of mergedTerritories) {
+      try {
+        const [cellLat, cellLng] = cellToLatLng(item.gridId);
+        const bucketKey = `${item.ownerId}:${Math.round(cellLat * 10)}:${Math.round(cellLng * 10)}`;
+        const existing = buckets.get(bucketKey);
+        if (!existing) {
+          buckets.set(bucketKey, {
+            key: bucketKey,
+            ownerId: item.ownerId,
+            username: item.username,
+            isMine: item.isMine,
+            color: item.color,
+            latSum: cellLat,
+            lngSum: cellLng,
+            count: 1,
+          });
+        } else {
+          existing.latSum += cellLat;
+          existing.lngSum += cellLng;
+          existing.count += 1;
+        }
+      } catch {
+        // ignore invalid H3 cell
+      }
+    }
+
+    return Array.from(buckets.values())
+      .map((b) => ({
+        key: b.key,
+        ownerId: b.ownerId,
+        username: b.username,
+        isMine: b.isMine,
+        color: b.color,
+        lat: b.latSum / b.count,
+        lng: b.lngSum / b.count,
+        count: b.count,
+      }))
+      .sort((a, b) => Number(b.isMine) - Number(a.isMine) || b.count - a.count);
+  }, [mergedTerritories]);
+
+  const myHexCount = useMemo(
+    () => mergedTerritories.filter((t) => t.isMine).length,
+    [mergedTerritories],
+  );
+  const rivalHexCount = mergedTerritories.length - myHexCount;
+  const rivalClusters = useMemo(
+    () => ownerClusters.filter((c) => !c.isMine),
+    [ownerClusters],
+  );
+
   const startPoint = routePath.length > 0 ? routePath[0] : null;
   const customEnvTileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim();
   const provider = TILE_PROVIDERS[tileStyle];
@@ -156,6 +346,11 @@ export default function LeafletMap({
           followUser={followUser}
           onUserPan={() => setFollowUser(false)}
         />
+        <MapViewportBridge
+          onZoomChange={handleZoomChange}
+          flyTarget={flyTarget}
+          onFlyHandled={handleFlyHandled}
+        />
 
         <TileLayer
           key={effectiveUrl}
@@ -172,27 +367,59 @@ export default function LeafletMap({
           }}
         />
 
-        {/* Captured territories */}
-        {capturedTerritories.map((gridId) => {
+        {/* All Players' Captured Territories (color-coded by player) */}
+        {mergedTerritories.map((territory) => {
           try {
-            const boundary = cellToBoundary(gridId);
+            const boundary = cellToBoundary(territory.gridId);
+            const zoomedOut = zoom <= 12;
             return (
               <Polygon
-                key={gridId}
+                key={territory.gridId}
                 positions={boundary}
                 pathOptions={{
-                  color: '#2dd4bf',
-                  weight: 1.5,
-                  fillColor: '#2dd4bf',
-                  fillOpacity: 0.28,
-                  opacity: 0.85,
+                  color: territory.color,
+                  weight: zoomedOut ? 2.6 : 1.5,
+                  fillColor: territory.color,
+                  fillOpacity: zoomedOut ? 0.55 : territory.isMine ? 0.28 : 0.34,
+                  opacity: zoomedOut ? 0.95 : 0.85,
                 }}
-              />
+              >
+                <Tooltip sticky>
+                  <span className="font-semibold">
+                    {territory.isMine ? 'Your Turf' : `@${territory.username} • Rival Turf`}
+                  </span>
+                </Tooltip>
+              </Polygon>
             );
           } catch {
             return null;
           }
         })}
+
+        {/* Regional Zone Beacons when zoomed out so rival clusters (e.g. Nadia vs Kolkata) remain clearly visible */}
+        {zoom <= 13 &&
+          ownerClusters.map((cluster) => (
+            <CircleMarker
+              key={`beacon-${cluster.key}`}
+              center={[cluster.lat, cluster.lng]}
+              radius={cluster.isMine ? 9 : 11}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 2,
+                fillColor: cluster.color,
+                fillOpacity: 0.92,
+              }}
+              eventHandlers={{
+                click: () => flyToLocation(cluster.lat, cluster.lng, 13),
+              }}
+            >
+              <Tooltip permanent direction="top" offset={[0, -8]} interactive>
+                <span className="font-bold text-[11px]">
+                  {cluster.isMine ? 'You' : `@${cluster.username}`} · {cluster.count} hexes
+                </span>
+              </Tooltip>
+            </CircleMarker>
+          ))}
 
         {/* Stolen home hexes (2x XP Reclaim Bounties) */}
         {bountyTerritories.map((bounty) => {
@@ -310,6 +537,58 @@ export default function LeafletMap({
           radius={Math.min(Math.max(accuracy, 10), 120)}
         />
       </MapContainer>
+
+      {/* Bottom-left Combat Turf Summary & Jump-to-Territory Panel */}
+      {interactive && !fitRouteBounds && mergedTerritories.length > 0 && (
+        <div className="absolute bottom-3 left-3 z-[400] max-w-[58%] flex flex-col items-start gap-1.5">
+          {showPlayersPanel && (
+            <div className="w-60 max-w-full max-h-48 overflow-y-auto rounded-xl border border-white/15 bg-black/90 p-2 text-[11px] text-gray-200 shadow-2xl backdrop-blur-md space-y-1">
+              <div className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Active Turf on Map
+              </div>
+              {ownerClusters.map((cluster) => (
+                <button
+                  key={`legend-${cluster.key}`}
+                  type="button"
+                  onClick={() => flyToLocation(cluster.lat, cluster.lng, 13)}
+                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 transition-colors"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: cluster.color }}
+                    />
+                    <span className="truncate font-semibold">
+                      {cluster.isMine ? 'You' : `@${cluster.username}`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] text-gray-400">
+                    {cluster.count} hex
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowPlayersPanel((v) => !v)}
+            className="flex items-center gap-1.5 rounded-full bg-black/85 border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-gray-200 shadow-lg backdrop-blur-md hover:bg-black"
+            title="Inspect and jump to players' territories on the map"
+          >
+            <Swords className="w-3.5 h-3.5 text-[#fb7185] shrink-0" />
+            <span className="truncate">
+              You: {myHexCount}
+              {rivalClusters.length > 0 ? ` • Rivals: ${rivalHexCount}` : ''}
+            </span>
+            {showPlayersPanel ? (
+              <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+            ) : (
+              <ChevronUp className="w-3 h-3 text-gray-400 shrink-0" />
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Bottom-right Map Controls: Layer Style Toggle & Re-center */}
       {interactive && !fitRouteBounds && (

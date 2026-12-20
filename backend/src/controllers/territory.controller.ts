@@ -35,6 +35,26 @@ export class TerritoryController {
   };
 
   /**
+   * Get all captured territories across the map (yours + rivals) for combat map rendering.
+   */
+  mapOverview = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    try {
+      const userId = request.user?.userId;
+      if (!userId) {
+        reply.status(401).send(errorResponse('Unauthorized'));
+        return;
+      }
+
+      const { limit = '3000' } = request.query as { limit?: string };
+      const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 3000, 50), 5000);
+      const territories = await this.territoryRepo.findAllCaptured(parsedLimit);
+      reply.status(200).send(successResponse(territories, 'Map territories retrieved successfully'));
+    } catch (error: any) {
+      reply.status(500).send(errorResponse(error.message));
+    }
+  };
+
+  /**
    * Get all captured territories owned by the authenticated user.
    */
   mine = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {

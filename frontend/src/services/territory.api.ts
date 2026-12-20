@@ -1,5 +1,12 @@
 import { apiClient } from '../lib/apiClient';
 
+export interface TerritoryOwner {
+  id: string;
+  username: string;
+  avatarUrl?: string | null;
+  level?: number;
+}
+
 export interface Territory {
   id: string;
   gridId: string;
@@ -7,6 +14,7 @@ export interface Territory {
   capturedAt: string;
   lastActivity: string;
   capturePoints: number;
+  owner?: TerritoryOwner | null;
 }
 
 export interface TerritoriesResponse {
@@ -52,6 +60,16 @@ export const territoryService = {
   getMyTerritories: async (): Promise<Territory[]> => {
     const response = await apiClient.get<TerritoriesResponse>('/territories/mine');
     return response.data?.data || [];
+  },
+
+  getMapTerritories: async (limit = 3000): Promise<Territory[]> => {
+    try {
+      const response = await apiClient.get<TerritoriesResponse>(`/territories/map?limit=${limit}`);
+      return response.data?.data || [];
+    } catch {
+      const fallback = await apiClient.get<TerritoriesResponse>('/territories/mine');
+      return fallback.data?.data || [];
+    }
   },
 
   getBattleFeed: async (

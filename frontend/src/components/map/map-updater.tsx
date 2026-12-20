@@ -16,6 +16,7 @@ export function MapUpdater({
 }) {
   const map = useMap();
   const lastCenterRef = useRef<[number, number] | null>(null);
+  const wasFollowingRef = useRef(followUser);
   const fittedBoundsRef = useRef(false);
   const lat = center[0];
   const lng = center[1];
@@ -74,12 +75,17 @@ export function MapUpdater({
     }
 
     if (!followUser) {
+      wasFollowingRef.current = false;
       return;
     }
+
+    const justReEnabledFollow = !wasFollowingRef.current && followUser;
+    wasFollowingRef.current = true;
 
     const prev = lastCenterRef.current;
     // Skip redundant sub-2m center updates so tile loading isn't interrupted
     if (
+      !justReEnabledFollow &&
       prev &&
       Math.abs(prev[0] - lat) < 0.00002 &&
       Math.abs(prev[1] - lng) < 0.00002
@@ -88,6 +94,7 @@ export function MapUpdater({
     }
 
     const isLargeJump =
+      justReEnabledFollow ||
       !prev ||
       Math.abs(prev[0] - lat) > 0.008 ||
       Math.abs(prev[1] - lng) > 0.008;

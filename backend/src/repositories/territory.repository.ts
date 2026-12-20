@@ -61,6 +61,33 @@ export class TerritoryRepository {
   }
 
   /**
+   * Find all captured territories across the map with owner identity for global combat rendering.
+   */
+  async findAllCaptured(limit = 3000) {
+    return prisma.territory.findMany({
+      where: { ownerId: { not: null } },
+      orderBy: { lastActivity: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        gridId: true,
+        ownerId: true,
+        capturedAt: true,
+        lastActivity: true,
+        capturePoints: true,
+        owner: {
+          select: {
+            id: true,
+            username: true,
+            avatarUrl: true,
+            level: true,
+          },
+        },
+      },
+    });
+  }
+
+  /**
    * Find all captured territories within a specific set of H3 grid IDs.
    */
   async findNearby(gridIds: string[]): Promise<(Territory & { owner: { username: string; avatarUrl: string | null } | null })[]> {

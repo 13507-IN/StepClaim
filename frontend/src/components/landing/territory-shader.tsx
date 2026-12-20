@@ -101,7 +101,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string) 
   return shader;
 }
 
-export function TerritoryShader() {
+export function TerritoryShader({ className }: { className?: string } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
 
@@ -200,5 +200,5 @@ export function TerritoryShader() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="territory-shader" role="img" aria-label="A slowly shifting metallic topographic map with captured territory contours" />;
+  return <canvas ref={canvasRef} className={className ? `territory-shader ${className}` : 'territory-shader'} role="img" aria-label="A slowly shifting metallic topographic map with captured territory contours" />;
 }

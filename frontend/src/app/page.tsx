@@ -9,6 +9,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { SiteHeader } from '@/components/layout/site-header';
 import { SiteFooter } from '@/components/layout/footer';
 import { CommunityStats } from '@/components/shared/community-stats';
+import { LandingShowcase } from '@/components/landing/landing-showcase';
 
 const stages = [
   { name: 'Track', title: 'Record your route', description: 'Choose a run, walk, or ride and use the live map to record your route with GPS.', icon: Route },
@@ -112,6 +113,8 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
+
+        <LandingShowcase destination={destination} />
 
         <section className="home-close site-wrap" aria-labelledby="close-title">
           <div className="home-close-photo">

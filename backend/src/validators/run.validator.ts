@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAGINATION } from '../config/constants.js';
 
 export const locationUpdateSchema = z.object({
   runId: z.string().uuid('Invalid run ID'),
@@ -19,8 +20,8 @@ export const endRunSchema = z.object({
 export type EndRunInput = z.infer<typeof endRunSchema>;
 
 export const runHistoryQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(10),
+  page: z.coerce.number().int().min(1).max(PAGINATION.MAX_PAGE).default(1),
+  limit: z.coerce.number().int().min(1).max(PAGINATION.MAX_PAGE_SIZE).default(10),
 });
 
 export type RunHistoryQuery = z.infer<typeof runHistoryQuerySchema>;

@@ -1,5 +1,5 @@
 import { prisma } from '../config/database';
-import { Run, UserLocation, Prisma } from '@prisma/client';
+import { Run, UserLocation } from '@prisma/client';
 
 /**
  * Repository handling user run/activity tracking database operations.
@@ -71,17 +71,6 @@ export class RunRepository {
   }
 
   /**
-   * Check that a run belongs to a user and is still accepting trackpoints.
-   */
-  async isActiveRunOwnedByUser(id: string, userId: string): Promise<boolean> {
-    const run = await prisma.run.findFirst({
-      where: { id, userId, endTime: null },
-      select: { id: true },
-    });
-    return run !== null;
-  }
-
-  /**
    * Find all runs belonging to a specific user.
    */
   async findByUserId(userId: string, limit = 10, skip = 0): Promise<Run[]> {
@@ -91,55 +80,6 @@ export class RunRepository {
       take: limit,
       skip,
     });
-  }
-
-  /**
-   * Add a geolocation trackpoint connected to a running activity.
-   */
-  async addLocation(
-    userId: string,
-    runId: string,
-    latitude: number,
-    longitude: number,
-    speed: number,
-    timestamp: Date,
-  ): Promise<UserLocation> {
-    const location = await prisma.$transaction(async (tx) => {
-      // Lock the run row so completion cannot race a final trackpoint insert.
-      const activeRun = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id"
-        FROM "runs"
-        WHERE "id" = ${runId}
-          AND "user_id" = ${userId}
-          AND "end_time" IS NULL
-        FOR UPDATE
-      `;
-      if (activeRun.length === 0) {
-        throw new Error('Run is not active or does not belong to user');
-      }
-
-      return tx.userLocation.create({
-        data: {
-          userId,
-          runId,
-          latitude,
-          longitude,
-          speed,
-          timestamp,
-        },
-      });
-    });
-
-    // Populate PostGIS geography column (fail-safe: don't crash if PostGIS is unavailable)
-    try {
-      const { PostgisService } = await import('../services/postgis.service.js');
-      const postgis = new PostgisService();
-      await postgis.setLocationGeog(location.id, latitude, longitude);
-    } catch (err) {
-      // PostGIS not available — geog stays NULL, app still works with lat/lng
-    }
-
-    return location;
   }
 
   /**

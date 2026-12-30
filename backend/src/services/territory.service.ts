@@ -8,6 +8,8 @@ import { redis } from '../config/redis.js';
 import { H3_RESOLUTION, ANTI_CHEAT, XP_RATES } from '../config/constants.js';
 import { Territory } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { prisma } from '../config/database.js';
+import { postgisService } from './postgis.service.js';
 
 // Extremely defensive, runtime-safe H3 library version compatibility wrappers
 const latLngToCell = h3.latLngToCell || (h3 as any).geoToH3;
@@ -16,6 +18,27 @@ const cellToBoundary = h3.cellToBoundary || (h3 as any).h3ToGeoBoundary;
 const gridPathCells = h3.gridPathCells || (h3 as any).h3Line;
 const polygonToCells = h3.polygonToCells || (h3 as any).polyfill;
 const cellToLatLng = h3.cellToLatLng || (h3 as any).h3ToGeo;
+
+// Bounded caches for pure H3 geometry lookups (hex boundaries and grid disks)
+function cacheGeometry<T>(capacity: number, compute: (gridId: string) => T) {
+  const cache = new Map<string, T>();
+  return (gridId: string): T => {
+    const cached = cache.get(gridId);
+    const value = cached ?? compute(gridId);
+    // Refresh insertion order on a hit and evict only the least recently used entry.
+    cache.delete(gridId);
+    cache.set(gridId, value);
+    if (cache.size > capacity) {
+      const oldest = cache.keys().next();
+      if (!oldest.done) cache.delete(oldest.value);
+    }
+    return value;
+  };
+}
+
+const getBoundaryCached = cacheGeometry<[number, number][]>(5000, cellToBoundary);
+// Both nearby-territory queries use a fixed radius of 14 rings.
+const getNearbyDisk = cacheGeometry<string[]>(500, (center) => gridDisk(center, 14));
 
 export class TerritoryService {
   private territoryRepo = new TerritoryRepository();
@@ -35,10 +58,7 @@ export class TerritoryService {
    */
   getHexagonBoundary(gridId: string): [number, number][] {
     try {
-      const boundary = cellToBoundary(gridId);
-      // H3 returns array of [lat, lng] or [lng, lat] depending on version,
-      // standard H3 returns [lat, lng]. Ensure formatted as [lat, lng].
-      return boundary;
+      return getBoundaryCached(gridId);
     } catch (e) {
       console.error(`Failed to get boundary for H3 grid: ${gridId}`, e);
       return [];
@@ -202,7 +222,6 @@ export class TerritoryService {
     }
 
     try {
-      const prisma = (await import('../config/database.js')).prisma;
       const now = new Date();
       const cooldownCutoff = new Date(now.getTime() - ANTI_CHEAT.TERRITORY_CAPTURE_COOLDOWN * 1000);
 
@@ -435,7 +454,6 @@ export class TerritoryService {
           }
         }
 
-        const prisma = (await import('../config/database.js')).prisma;
         const capture = await prisma.$transaction(async (tx) => {
           // Lock this grid in Postgres too, so correctness does not rely solely
           // on Redis availability and concurrent captures see the latest owner.
@@ -555,9 +573,7 @@ export class TerritoryService {
 
         // Set PostGIS center_geog on the territory (fail-safe)
         try {
-          const { PostgisService } = await import('./postgis.service.js');
-          const postgis = new PostgisService();
-          await postgis.setTerritoryGeog(capture.territory.id, latitude, longitude);
+          await postgisService.setTerritoryGeog(capture.territory.id, latitude, longitude);
         } catch {
           // PostGIS not available — territory still works via H3 gridId
         }
@@ -630,14 +646,12 @@ export class TerritoryService {
     try {
       // Try PostGIS spatial query first (much faster with GIST index)
       try {
-        const { PostgisService } = await import('./postgis.service.js');
-        const postgis = new PostgisService();
-        const spatialResults = await postgis.findTerritoriesWithinRadius(latitude, longitude, 2000);
+        const spatialResults = await postgisService.findTerritoriesWithinRadius(latitude, longitude, 2000);
 
         if (spatialResults.length > 0) {
           // Build grid results from PostGIS spatial data
           const centerCell = this.getGridIdFromLatLng(latitude, longitude);
-          const surroundingGrids: string[] = gridDisk(centerCell, 14);
+          const surroundingGrids: string[] = getNearbyDisk(centerCell);
 
           // Merge PostGIS captured territories with surrounding hex grid
           const capturedMap = new Map<string, typeof spatialResults[0]>();
@@ -671,7 +685,7 @@ export class TerritoryService {
       const centerCell = this.getGridIdFromLatLng(latitude, longitude);
 
       // Generate spatial hexagon disks covering roughly a 1.8km radius around the center (k=14 ring size)
-      const surroundingGrids: string[] = gridDisk(centerCell, 14);
+      const surroundingGrids: string[] = getNearbyDisk(centerCell);
 
       // Pull captured claims from DB
       const capturedTerritories = await this.territoryRepo.findNearby(surroundingGrids);
@@ -716,7 +730,6 @@ export class TerritoryService {
   }): Promise<void> {
     const { attackerId, newGridIds, stolenList, reclaimedGridSet } = params;
     try {
-      const prisma = (await import('../config/database.js')).prisma;
       const attacker = await prisma.user.findUnique({
         where: { id: attackerId },
         select: { username: true },
@@ -804,8 +817,6 @@ export class TerritoryService {
     filter: 'all' | 'mine' | 'bounties' = 'all',
     limit = 30,
   ) {
-    const prisma = (await import('../config/database.js')).prisma;
-
     const where =
       filter === 'bounties'
         ? { defenderId: userId, bountyActive: true }
@@ -857,8 +868,6 @@ export class TerritoryService {
    * Retrieve all active 2x XP Reclaim Bounties for the current user (hexes stolen from them).
    */
   async getActiveBounties(userId: string) {
-    const prisma = (await import('../config/database.js')).prisma;
-
     const bounties = await prisma.territoryBattle.findMany({
       where: {
         defenderId: userId,

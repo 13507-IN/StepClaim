@@ -1,11 +1,14 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { RunService } from '../services/run.service.js';
 import { RunRepository } from '../repositories/run.repository.js';
+import { GpsService } from '../services/gps.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
+import type { RunHistoryQuery } from '../validators/run.validator.js';
 
 export class RunController {
   private runService = new RunService();
   private runRepo = new RunRepository();
+  private gpsService = new GpsService();
 
   /**
    * Start a run tracking session.
@@ -59,10 +62,8 @@ export class RunController {
         return;
       }
 
-      const { limit, page } = request.query as { limit: number; page: number };
-      const skip = (page - 1) * limit;
-
-      const runs = await this.runRepo.findByUserId(userId, limit, skip);
+      const { limit, page } = request.query as RunHistoryQuery;
+      const runs = await this.runRepo.findByUserId(userId, limit, (page - 1) * limit);
       reply.status(200).send(successResponse({ runs, page, limit }, 'Run history retrieved successfully'));
     } catch (error: any) {
       reply.status(500).send(errorResponse(error.message));
@@ -152,9 +153,7 @@ export class RunController {
         runId: string;
       };
 
-      const { GpsService } = await import('../services/gps.service.js');
-      const gpsService = new GpsService();
-      const result = await gpsService.processLocationUpdate(
+      const result = await this.gpsService.processLocationUpdate(
         userId,
         runId,
         latitude,

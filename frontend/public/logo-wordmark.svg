@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 44" fill="none">
+  <path d="M18.3 5.05a3.4 3.4 0 0 1 3.4 0l12.12 7a3.4 3.4 0 0 1 1.7 2.94v14.02a3.4 3.4 0 0 1-1.7 2.94l-12.12 7a3.4 3.4 0 0 1-3.4 0l-12.12-7a3.4 3.4 0 0 1-1.7-2.94V14.99a3.4 3.4 0 0 1 1.7-2.94l12.12-7Z" fill="#dcfa79"/>
+  <path d="M20 11.0L28.8 16.08V19.95L20 14.87L15.6 17.41L28.8 25.03V27.92L20 33.0L11.2 27.92V24.05L20 29.13L24.4 26.59L11.2 18.97V16.08L20 11.0Z" fill="#101613"/>
+  <text x="46" y="30" fill="#f5f6ec" font-family="Outfit, system-ui, -apple-system, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.045em">StepClaim</text>
+</svg>

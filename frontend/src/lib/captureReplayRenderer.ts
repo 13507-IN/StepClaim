@@ -40,23 +40,6 @@ export interface PreparedReplay {
   height: number;
 }
 
-function drawHexagon(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-) {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i - Math.PI / 6;
-    const x = cx + radius * Math.cos(angle);
-    const y = cy + radius * Math.sin(angle);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-}
-
 function easeOutBack(x: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -226,13 +209,21 @@ export function renderCaptureReplayFrame(
   // 2. Brand header
   const topOffset = isStory ? 60 : 0;
   ctx.save();
-  ctx.fillStyle = '#2dd4bf';
-  drawHexagon(ctx, 106, 110 + topOffset, 28);
-  ctx.fill();
-  ctx.strokeStyle = '#071011';
-  ctx.lineWidth = 5;
-  drawHexagon(ctx, 106, 110 + topOffset, 14);
-  ctx.stroke();
+  const markScale = 1.45;
+  ctx.translate(78, 81 + topOffset);
+  ctx.scale(markScale, markScale);
+  ctx.fillStyle = '#dcfa79';
+  ctx.fill(
+    new Path2D(
+      'M18.3 3.05a3.4 3.4 0 0 1 3.4 0l12.12 7a3.4 3.4 0 0 1 1.7 2.94v14.02a3.4 3.4 0 0 1-1.7 2.94l-12.12 7a3.4 3.4 0 0 1-3.4 0l-12.12-7a3.4 3.4 0 0 1-1.7-2.94V12.99a3.4 3.4 0 0 1 1.7-2.94l12.12-7Z',
+    ),
+  );
+  ctx.fillStyle = '#071011';
+  ctx.fill(
+    new Path2D(
+      'M20 9.0L28.8 14.08V17.95L20 12.87L15.6 15.41L28.8 23.03V25.92L20 31.0L11.2 25.92V22.05L20 27.13L24.4 24.59L11.2 16.97V14.08L20 9.0Z',
+    ),
+  );
   ctx.restore();
 
   ctx.fillStyle = '#f8fafc';

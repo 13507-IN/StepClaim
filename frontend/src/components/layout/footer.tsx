@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, ExternalLink, Hexagon, Mail } from 'lucide-react';
 import { Brand } from '@/components/layout/site-header';
+import { StepClaimMark } from '@/components/brand/stepclaim-logo';
 
 export function GitHubIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
@@ -23,7 +24,7 @@ export function SiteFooter({ compact = false }: SiteFooterProps) {
         <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              <Hexagon className="h-3.5 w-3.5 text-[#2dd4bf]" />
+              <StepClaimMark size={18} />
               StepClaim
             </span>
             <span>•</span>

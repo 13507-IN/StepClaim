@@ -13,12 +13,12 @@ import { calculateSteps, calculateCalories } from '@/store/useUserStore';
 import { ShareRouteModal } from '@/components/run/share-route-modal';
 import { CaptureReplayPlayer } from '@/components/run/capture-replay-player';
 import { SiteFooter } from '@/components/layout/footer';
+import { StepClaimMark } from '@/components/brand/stepclaim-logo';
 import {
   Clock,
   Flame,
   Footprints,
   Gauge,
-  Hexagon,
   Navigation,
   Route,
   Share2,
@@ -152,9 +152,7 @@ export default function PublicSharedRunPage() {
       <header className="border-b border-white/10 bg-[#0a0d0f]/95 backdrop-blur sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2 font-black tracking-tight text-white">
-            <span className="flex h-7 w-7 items-center justify-center bg-[#2dd4bf] text-[#071011] [clip-path:polygon(25%_6%,75%_6%,100%_50%,75%_94%,25%_94%,0_50%)]">
-              <Hexagon className="h-3.5 w-3.5" />
-            </span>
+            <StepClaimMark size={28} />
             <span className="text-base">StepClaim</span>
           </Link>
 

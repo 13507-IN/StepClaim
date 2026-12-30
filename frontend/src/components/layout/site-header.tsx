@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUpRight, Hexagon, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useUserStore } from '@/store/useUserStore';
+import { StepClaimMark } from '@/components/brand/stepclaim-logo';
 
 const links = [
   { href: '/#how-it-works', label: 'How it works' },
@@ -15,7 +16,7 @@ const links = [
 export function Brand({ className = '' }: { className?: string }) {
   return (
     <Link href="/" className={`site-brand ${className}`} aria-label="StepClaim home">
-      <span className="site-mark"><Hexagon aria-hidden="true" /></span>
+      <span className="site-mark"><StepClaimMark size={32} /></span>
       <span>StepClaim</span>
     </Link>
   );

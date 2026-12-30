@@ -70,17 +70,19 @@
 }
 
 .site-mark {
-  display: grid;
+  display: inline-grid;
   width: 32px;
-  height: 34px;
+  height: 32px;
   flex: none;
   place-items: center;
-  color: #172018;
-  background: var(--site-accent);
-  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+  transition: transform 180ms ease;
 }
 
-.site-mark svg { width: 19px; height: 19px; }
+.site-brand:hover .site-mark {
+  transform: scale(1.05);
+}
+
+.site-mark svg { width: 100%; height: 100%; display: block; }
 .public-menu-toggle { display: none; }
 
 .skip-link {

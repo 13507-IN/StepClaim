@@ -1,6 +1,8 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { PushService } from '../services/push.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
+import { verifyAccessToken } from '../utils/jwt.js';
+import { prisma } from '../config/database.js';
 
 export class NotificationController {
   private pushService = new PushService();
@@ -163,8 +165,6 @@ export class NotificationController {
         const authHeader = request.headers.authorization;
         const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
         if (token) {
-          const { verifyAccessToken } = await import('../utils/jwt.js');
-          const { prisma } = await import('../config/database.js');
           const decoded = verifyAccessToken(token);
           if (decoded?.userId) {
             const u = await prisma.user.findUnique({

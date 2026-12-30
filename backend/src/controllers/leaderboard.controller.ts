@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { LeaderboardService } from '../services/leaderboard.service.js';
 import { successResponse, errorResponse } from '../utils/response.js';
+import type { GetLeaderboardInput } from '../validators/leaderboard.validator.js';
 
 export class LeaderboardController {
   private leaderboardService = new LeaderboardService();
@@ -16,33 +17,12 @@ export class LeaderboardController {
         return;
       }
 
-      const { type, period, page, limit } = request.query as {
-        type?: 'XP' | 'DISTANCE' | 'TERRITORIES';
-        period?: 'GLOBAL' | 'WEEKLY' | 'FRIENDS';
-        page?: string;
-        limit?: string;
-      };
-
-      const parsedType = type || 'XP';
-      const parsedPeriod = period || 'GLOBAL';
-      const parsedPage = page ? parseInt(page, 10) : 1;
-      const parsedLimit = limit ? parseInt(limit, 10) : 20;
-
-      const ranking = await this.leaderboardService.getLeaderboard(
-        userId,
-        parsedType,
-        parsedPeriod,
-        parsedLimit,
-        parsedPage,
-      );
+      const { type, period, page, limit } = request.query as GetLeaderboardInput;
+      const rankings = await this.leaderboardService.getLeaderboard(userId, type, period, limit, page);
 
       reply.status(200).send(
         successResponse({
-          rankings: ranking,
-          type: parsedType,
-          period: parsedPeriod,
-          page: parsedPage,
-          limit: parsedLimit,
+          rankings, type, period, page, limit,
         }, 'Leaderboard rankings retrieved successfully'),
       );
     } catch (error: any) {

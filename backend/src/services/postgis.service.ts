@@ -174,3 +174,5 @@ export class PostgisService {
     }
   }
 }
+
+export const postgisService = new PostgisService();

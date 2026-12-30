@@ -1,4 +1,4 @@
-import { RunRepository } from '../repositories/run.repository.js';
+import { postgisService } from './postgis.service.js';
 import { GamificationService } from './gamification.service.js';
 import { TerritoryService } from './territory.service.js';
 import { XP_RATES } from '../config/constants.js';
@@ -7,7 +7,6 @@ import { haversineDistance } from '../utils/haversine.js';
 import { prisma } from '../config/database.js';
 
 export class RunService {
-  private runRepo = new RunRepository();
   private gamificationService = new GamificationService();
   private territoryService = new TerritoryService();
 
@@ -158,50 +157,71 @@ export class RunService {
   }
 
   /**
-   * Log a coordinates coordinate update during an active run.
+   * Serialize validation, insertion and live totals with other pings and endRun.
+   * Use the same previous point for distance, speed and territory capture.
    */
   async logTrackpoint(
     userId: string,
     runId: string,
     latitude: number,
     longitude: number,
-    speed: number,
-  ): Promise<any> {
-    const timestamp = new Date();
-    
-    // Save coordinate to DB
-    const trackpoint = await this.runRepo.addLocation(userId, runId, latitude, longitude, speed, timestamp);
+    speedKmh: number,
+    activityType: 'WALKING' | 'RUNNING' | 'CYCLING',
+    accuracy: number,
+  ) {
+    const result = await prisma.$transaction(async (tx) => {
+      const [run] = await tx.$queryRaw<{ startTime: Date; distance: number }[]>`
+        SELECT "start_time" AS "startTime", "distance" FROM "runs"
+        WHERE "id" = ${runId} AND "user_id" = ${userId} AND "end_time" IS NULL
+        FOR UPDATE
+      `;
+      if (!run) return { processed: false, reason: 'active_run_required' } as const;
 
-    // If there is an active run, update the run distance incrementally
-    if (runId) {
-      const run = await this.runRepo.findById(runId);
-      if (run && !run.endTime && run.locations.length >= 2) {
-        const locations = run.locations;
-        const lastLoc = locations[locations.length - 2];
-        const { haversineDistance } = await import('../utils/haversine.js');
-        const incrementMeters = haversineDistance(
-          lastLoc.latitude,
-          lastLoc.longitude,
-          latitude,
-          longitude,
-        );
-        const incrementKm = incrementMeters / 1000;
+      const previous = await tx.userLocation.findFirst({
+        where: { runId, userId },
+        orderBy: { timestamp: 'desc' },
+        select: { latitude: true, longitude: true, timestamp: true },
+      });
+      // Preserve lock order even if two requests arrive in the same millisecond.
+      const timestamp = new Date(Math.max(Date.now(), (previous?.timestamp.getTime() ?? 0) + 1));
+      let distanceGained = 0;
+      let speed = speedKmh / 3.6;
+      if (previous) {
+        distanceGained = haversineDistance(previous.latitude, previous.longitude, latitude, longitude);
+        if (distanceGained < 1) return { processed: false, reason: 'jitter' } as const;
+        if (accuracy > 120) return { processed: false, reason: 'low_accuracy' } as const;
 
-        const newDistanceKm = Number((run.distance + incrementKm).toFixed(3));
+        const elapsed = (timestamp.getTime() - previous.timestamp.getTime()) / 1000;
+        const maxSpeed = activityType === 'CYCLING' ? 32 : activityType === 'RUNNING' ? 14 : 9;
+        if (elapsed >= 1 && distanceGained > 80 && distanceGained / Math.max(elapsed, 1.5) > maxSpeed) {
+          return { processed: false, reason: 'outlier_jump' } as const;
+        }
+        if (speed === 0) speed = distanceGained / elapsed;
+      }
+
+      const location = await tx.userLocation.create({
+        data: { userId, runId, latitude, longitude, speed, timestamp },
+      });
+      if (previous) {
+        // Round only when finalizing the run, to avoid accumulating rounding errors.
+        const distance = run.distance + distanceGained / 1000;
         const duration = Math.max(Math.round((timestamp.getTime() - run.startTime.getTime()) / 1000), 1);
-        const averageSpeed = duration > 0 ? (newDistanceKm * 1000) / duration : 0; // m/s
-
-        await (await import('../config/database.js')).prisma.run.updateMany({
-          where: { id: runId, userId, endTime: null },
-          data: {
-            distance: newDistanceKm,
-            duration,
-            averageSpeed,
-          },
+        await tx.run.update({
+          where: { id: runId },
+          data: { distance, duration, averageSpeed: distance * 1000 / duration },
         });
       }
-    }
+      return { processed: true, location, previous, distanceGained } as const;
+    });
 
-    return trackpoint;
+    if (result.processed) {
+      // Optional geography enrichment must not hold the run lock or abort a valid ping.
+      try {
+        await postgisService.setLocationGeog(result.location.id, latitude, longitude);
+      } catch {
+        // Coordinates are available even without PostGIS.
+      }
+    }
+    return result;
   }
 }

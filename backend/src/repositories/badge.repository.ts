@@ -52,15 +52,19 @@ export class BadgeRepository {
   /**
    * Award a badge to a user.
    */
-  async awardBadge(userId: string, badgeId: string): Promise<UserBadge> {
-    return prisma.userBadge.create({
-      data: {
-        userId,
-        badgeId,
-      },
-      include: {
-        badge: true,
-      },
+  async awardBadge(userId: string, badgeId: string): Promise<UserBadge | null> {
+    return prisma.$transaction(async (tx) => {
+      // Only the request that wins the unique (userId, badgeId) insert logs an unlock.
+      const [awarded] = await tx.userBadge.createManyAndReturn({
+        data: [{ userId, badgeId }],
+        skipDuplicates: true,
+        include: { badge: true },
+      });
+      if (!awarded) return null;
+      await tx.activity.create({
+        data: { userId, activityType: 'BADGE_UNLOCKED', xpGained: 0 },
+      });
+      return awarded;
     });
   }
 }

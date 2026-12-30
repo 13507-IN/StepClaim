@@ -2,6 +2,7 @@ import { FriendRepository } from '../repositories/friend.repository.js';
 import { UserRepository } from '../repositories/user.repository.js';
 import { ActivityRepository } from '../repositories/activity.repository.js';
 import { Friend, FriendStatus } from '@prisma/client';
+import { prisma } from '../config/database.js';
 
 export class SocialService {
   private friendRepo = new FriendRepository();
@@ -44,7 +45,6 @@ export class SocialService {
     userId: string,
     action: 'ACCEPT' | 'DECLINE' | 'BLOCK',
   ): Promise<any> {
-    const prisma = (await import('../config/database.js')).prisma;
     const request = await prisma.friend.findUnique({
       where: { id: requestId },
     });

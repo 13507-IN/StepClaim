@@ -76,19 +76,22 @@ export class GamificationService {
     if (!user) return [];
 
     const unlockedBadges: any[] = [];
-    const allBadges = await this.badgeRepo.findAll();
+    const [allBadges, ownedBadges] = await Promise.all([
+      this.badgeRepo.findAll(),
+      this.badgeRepo.findByUserId(userId),
+    ]);
+    const ownedNames = new Set(ownedBadges.map((b) => b.badge.name));
 
     // Helper to award a badge if they qualify and don't already have it
     const tryAwardBadge = async (badgeName: string) => {
-      const alreadyUnlocked = await this.badgeRepo.hasBadge(userId, badgeName);
-      if (!alreadyUnlocked) {
-        const badge = allBadges.find((b) => b.name === badgeName);
-        if (badge) {
-          const awarded = await this.badgeRepo.awardBadge(userId, badge.id);
-          await this.activityRepo.create(userId, 'BADGE_UNLOCKED', 0);
-          unlockedBadges.push(awarded);
-          console.log(`🎖️ User ${userId} unlocked badge: ${badgeName}`);
-        }
+      if (ownedNames.has(badgeName)) return;
+      const badge = allBadges.find((b) => b.name === badgeName);
+      if (badge) {
+        ownedNames.add(badgeName);
+        const awarded = await this.badgeRepo.awardBadge(userId, badge.id);
+        if (!awarded) return;
+        unlockedBadges.push(awarded);
+        console.log(`🎖️ User ${userId} unlocked badge: ${badgeName}`);
       }
     };
 
@@ -117,23 +120,20 @@ export class GamificationService {
       await tryAwardBadge('7 Day Streak');
     }
 
-    // Check run-specific conditions
-    const prisma = (await import('../config/database.js')).prisma;
-    const maxSingleRun = await prisma.run.findFirst({
-      where: { userId },
-      orderBy: { distance: 'desc' },
+    // Check run-specific conditions in a single aggregate query
+    const runStats = await prisma.run.aggregate({
+      where: { userId, endTime: { not: null } },
+      _max: { distance: true, averageSpeed: true },
     });
 
-    if (maxSingleRun) {
-      // 6. Marathoner (single run >= 42.195 km)
-      if (maxSingleRun.distance >= 42.195) {
-        await tryAwardBadge('Marathoner');
-      }
+    // 6. Marathoner (single run >= 42.195 km)
+    if ((runStats._max.distance ?? 0) >= 42.195) {
+      await tryAwardBadge('Marathoner');
+    }
 
-      // 7. Speed Runner (averageSpeed >= 5.5 m/s in run [~20 km/h])
-      if (maxSingleRun.averageSpeed >= 5.5) {
-        await tryAwardBadge('Speed Runner');
-      }
+    // 7. Speed Runner (averageSpeed >= 5.5 m/s in run [~20 km/h])
+    if ((runStats._max.averageSpeed ?? 0) >= 5.5) {
+      await tryAwardBadge('Speed Runner');
     }
 
     return unlockedBadges;
@@ -147,22 +147,21 @@ export class GamificationService {
     const user = await this.userRepo.findById(userId);
     if (!user) return false;
 
-    const prisma = (await import('../config/database.js')).prisma;
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterdayStart = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000);
-    const streakExpiryLimit = new Date(todayStart.getTime() - 36 * 60 * 60 * 1000); // 36 hours without a run
 
     // Check if user completed >= 1km today
-    const runsToday = await prisma.run.findMany({
+    const todayStats = await prisma.run.aggregate({
       where: {
         userId,
+        endTime: { not: null },
         startTime: { gte: todayStart },
       },
+      _sum: { distance: true },
     });
 
-    const distanceTodayKm = runsToday.reduce((sum: number, run: any) => sum + run.distance, 0);
-    const distanceTodayMeters = distanceTodayKm * 1000;
+    const distanceTodayMeters = (todayStats._sum.distance ?? 0) * 1000;
 
     if (distanceTodayMeters >= STREAK.MIN_DAILY_DISTANCE) {
       // Already completed today's streak requirements
@@ -177,14 +176,15 @@ export class GamificationService {
 
       if (!streakIncrementedToday) {
         // Did user complete streak yesterday? If not, reset and build up from 1
-        const runsYesterday = await prisma.run.findMany({
+        const yesterdayStats = await prisma.run.aggregate({
           where: {
             userId,
+            endTime: { not: null },
             startTime: { gte: yesterdayStart, lt: todayStart },
           },
+          _sum: { distance: true },
         });
-        const distanceYesterdayKm = runsYesterday.reduce((sum: number, run: any) => sum + run.distance, 0);
-        const distanceYesterdayMeters = distanceYesterdayKm * 1000;
+        const distanceYesterdayMeters = (yesterdayStats._sum.distance ?? 0) * 1000;
 
         let nextStreak = user.streak;
         if (distanceYesterdayMeters >= STREAK.MIN_DAILY_DISTANCE) {

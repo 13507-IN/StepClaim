@@ -67,9 +67,12 @@ export const STREAK = {
 // ─── Pagination ─────────────────────────────────────────────────────────────
 
 /** Default pagination settings */
+const MAX_PAGE_SIZE = 100;
 export const PAGINATION = {
   DEFAULT_PAGE_SIZE: 20,
-  MAX_PAGE_SIZE: 100,
+  MAX_PAGE_SIZE,
+  // Keep pagination offsets within a signed 32-bit range for every page size.
+  MAX_PAGE: Math.floor(2_147_483_647 / MAX_PAGE_SIZE),
 } as const;
 
 // ─── Redis Keys ──────────────────────────────────────────────────────────────

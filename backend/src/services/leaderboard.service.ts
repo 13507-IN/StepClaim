@@ -1,198 +1,125 @@
-import { UserRepository } from '../repositories/user.repository.js';
 import { FriendRepository } from '../repositories/friend.repository.js';
 import { redis } from '../config/redis.js';
+import { prisma } from '../config/database.js';
+import { PAGINATION } from '../config/constants.js';
+import type { GetLeaderboardInput } from '../validators/leaderboard.validator.js';
+
+type Metric = GetLeaderboardInput['type'];
+type Period = GetLeaderboardInput['period'];
+
+const profile = { id: true, username: true, avatarUrl: true, level: true } as const;
+const sortField = { XP: 'xp', DISTANCE: 'totalDistance', TERRITORIES: 'territoryCount' } as const;
 
 export class LeaderboardService {
-  private userRepo = new UserRepository();
   private friendRepo = new FriendRepository();
 
-  /**
-   * Fetch rankings based on XP, total distance, or captured territory count.
-   * Supports global, weekly, or social friend filtering.
-   */
   async getLeaderboard(
     userId: string,
-    type: 'XP' | 'DISTANCE' | 'TERRITORIES',
-    period: 'GLOBAL' | 'WEEKLY' | 'FRIENDS',
-    limit = 20,
+    type: Metric,
+    period: Period,
+    limit: number = PAGINATION.DEFAULT_PAGE_SIZE,
     page = 1,
-  ): Promise<any[]> {
+  ) {
+    limit = Math.min(Math.max(Math.trunc(limit) || PAGINATION.DEFAULT_PAGE_SIZE, 1), PAGINATION.MAX_PAGE_SIZE);
+    page = Math.min(Math.max(Math.trunc(page) || 1, 1), PAGINATION.MAX_PAGE);
     const skip = (page - 1) * limit;
-    const prisma = (await import('../config/database.js')).prisma;
 
-    // Determine target sort columns
-    let orderByField: any = {};
-    if (type === 'XP') orderByField = { xp: 'desc' };
-    else if (type === 'DISTANCE') orderByField = { totalDistance: 'desc' };
-    else if (type === 'TERRITORIES') orderByField = { territoryCount: 'desc' };
-
-    // 1. Social friends filter
-    if (period === 'FRIENDS') {
-      const friendsList = await this.friendRepo.findFriends(userId);
-      const friendIds = friendsList.map((f) => f.id);
-      const allIds = [userId, ...friendIds];
-
-      const users = await prisma.user.findMany({
-        where: { id: { in: allIds } },
-        orderBy: orderByField,
-        take: limit,
-        skip,
-        select: {
-          id: true,
-          username: true,
-          avatarUrl: true,
-          level: true,
-          xp: true,
-          totalDistance: true,
-          territoryCount: true,
-        },
-      });
-
-      return users.map((user: any, idx: number) => ({
-        ...user,
-        rank: skip + idx + 1,
-      }));
-    }
-
-    // 2. Weekly filter (evaluates runs completed in the last 7 days)
-    if (period === 'WEEKLY') {
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-      if (type === 'DISTANCE') {
-        const stats = await prisma.run.groupBy({
-          by: ['userId'],
-          where: {
-            startTime: { gte: sevenDaysAgo },
-          },
-          _sum: {
-            distance: true,
-          },
-          orderBy: {
-            _sum: {
-              distance: 'desc',
-            },
-          },
-          take: limit,
-          skip,
-        });
-
-        const users = await prisma.user.findMany({
-          where: {
-            id: { in: stats.map((s: any) => s.userId) },
-          },
-          select: {
-            id: true,
-            username: true,
-            avatarUrl: true,
-            level: true,
-          },
-        });
-
-        const usersMap = new Map(users.map((u: any) => [u.id, u]));
-
-        return stats
-          .map((stat: any, idx: number) => {
-            const user = usersMap.get(stat.userId) as any;
-            return {
-              id: stat.userId,
-              username: user?.username || 'Unknown',
-              avatarUrl: user?.avatarUrl || null,
-              level: user?.level || 1,
-              score: stat._sum.distance || 0,
-              rank: skip + idx + 1,
-            };
-          })
-          .filter((item: any) => item.username !== 'Unknown');
-      } else {
-        // Fallback for weekly XP/TERRITORIES: pull general weekly activity logs
-        const stats = await prisma.activity.groupBy({
-          by: ['userId'],
-          where: {
-            createdAt: { gte: sevenDaysAgo },
-          },
-          _sum: {
-            xpGained: true,
-          },
-          orderBy: {
-            _sum: {
-              xpGained: 'desc',
-            },
-          },
-          take: limit,
-          skip,
-        });
-
-        const users = await prisma.user.findMany({
-          where: {
-            id: { in: stats.map((s: any) => s.userId) },
-          },
-          select: {
-            id: true,
-            username: true,
-            avatarUrl: true,
-            level: true,
-          },
-        });
-
-        const usersMap = new Map(users.map((u: any) => [u.id, u]));
-
-        return stats
-          .map((stat: any, idx: number) => {
-            const user = usersMap.get(stat.userId) as any;
-            return {
-              id: stat.userId,
-              username: user?.username || 'Unknown',
-              avatarUrl: user?.avatarUrl || null,
-              level: user?.level || 1,
-              score: stat._sum.xpGained || 0,
-              rank: skip + idx + 1,
-            };
-          })
-          .filter((item: any) => item.username !== 'Unknown');
+    // Never share friend lists between users. Only the first public page is cached.
+    const cacheKey = page === 1 && period !== 'FRIENDS'
+      ? `leaderboard:v2:${period.toLowerCase()}:${type}:${limit}:${page}`
+      : null;
+    if (cacheKey) {
+      try {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const rows = JSON.parse(cached);
+          if (Array.isArray(rows)) return rows;
+        }
+      } catch {
+        // An unavailable cache or invalid JSON is a cache miss.
       }
     }
 
-    // 3. Global filter (cached in Redis with DB fallback)
-    const cacheKey = `leaderboard:global:${type}`;
-    const cachedData = await redis.get(cacheKey);
+    const rankings = period === 'WEEKLY' || period === 'MONTHLY'
+      ? await this.periodRankings(type, period === 'WEEKLY' ? 7 : 30, limit, skip)
+      : await this.lifetimeRankings(type, period === 'FRIENDS' ? userId : undefined, limit, skip);
 
-    if (cachedData && page === 1) {
-      return JSON.parse(cachedData);
+    if (cacheKey) {
+      try {
+        await redis.set(cacheKey, JSON.stringify(rankings), 'EX', period === 'GLOBAL' ? 300 : 60);
+      } catch {
+        // The database result is still valid when Redis is offline.
+      }
     }
+    return rankings;
+  }
 
-    const globalUsers = await prisma.user.findMany({
-      orderBy: orderByField,
-      take: limit,
+  private async lifetimeRankings(type: Metric, friendOf: string | undefined, take: number, skip: number) {
+    const ids = friendOf
+      ? [friendOf, ...(await this.friendRepo.findFriends(friendOf)).map((friend) => friend.id)]
+      : undefined;
+    const users = await prisma.user.findMany({
+      where: ids ? { id: { in: ids } } : undefined,
+      orderBy: [{ [sortField[type]]: 'desc' }, { id: 'asc' }],
+      take,
       skip,
-      select: {
-        id: true,
-        username: true,
-        avatarUrl: true,
-        level: true,
-        xp: true,
-        totalDistance: true,
-        territoryCount: true,
-      },
+      select: { ...profile, xp: true, totalDistance: true, territoryCount: true },
     });
+    return users.map((user, i) => ({ ...user, rank: skip + i + 1 }));
+  }
 
-    const result = globalUsers.map((user: any, idx: number) => ({
-      ...user,
-      rank: skip + idx + 1,
-    }));
-
-    // Cache the first page for 5 minutes
-    if (page === 1) {
-      await redis.set(cacheKey, JSON.stringify(result), 'EX', 300);
+  private async periodRankings(type: Metric, days: number, take: number, skip: number) {
+    const since = new Date(Date.now() - days * 86_400_000);
+    let scores: { id: string; score: number }[];
+    if (type === 'DISTANCE') {
+      const totals = await prisma.run.groupBy({
+        by: ['userId'],
+        where: { endTime: { gte: since } },
+        _sum: { distance: true },
+        orderBy: [{ _sum: { distance: 'desc' } }, { userId: 'asc' }],
+        take, skip,
+      });
+      scores = totals.map((row) => ({ id: row.userId, score: row._sum.distance ?? 0 }));
+    } else if (type === 'TERRITORIES') {
+      // Count held cells acquired in this window. The battle feed samples neutral claims.
+      const totals = await prisma.territory.groupBy({
+        by: ['ownerId'],
+        where: { ownerId: { not: null }, capturedAt: { gte: since } },
+        _count: { id: true },
+        orderBy: [{ _count: { id: 'desc' } }, { ownerId: 'asc' }],
+        take, skip,
+      });
+      scores = totals.flatMap((row) => row.ownerId ? [{ id: row.ownerId, score: row._count.id }] : []);
+    } else {
+      const totals = await prisma.activity.groupBy({
+        by: ['userId'],
+        where: { createdAt: { gte: since } },
+        _sum: { xpGained: true },
+        orderBy: [{ _sum: { xpGained: 'desc' } }, { userId: 'asc' }],
+        take, skip,
+      });
+      scores = totals.map((row) => ({ id: row.userId, score: row._sum.xpGained ?? 0 }));
     }
 
-    return result;
+    const users = await prisma.user.findMany({
+      where: { id: { in: scores.map((row) => row.id) } },
+      select: profile,
+    });
+    const profiles = new Map(users.map((user) => [user.id, user]));
+    return scores.flatMap(({ id, score }, i) => {
+      const user = profiles.get(id);
+      return user ? [{ ...user, score, rank: skip + i + 1 }] : [];
+    });
   }
 
   /**
    * Push user updates directly to Redis sorted sets for sub-millisecond ranking queries.
    */
   async updateLeaderboardCache(userId: string, username: string, xp: number): Promise<void> {
-    await redis.zadd('leaderboard:xp', xp, JSON.stringify({ userId, username }));
+    try {
+      await redis.zadd('leaderboard:xp', xp, JSON.stringify({ userId, username }));
+    } catch {
+      // Best-effort secondary index. Rankings are sourced from the database.
+    }
   }
 }

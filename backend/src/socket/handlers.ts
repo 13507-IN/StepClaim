@@ -5,6 +5,7 @@ import { io } from './index.js';
 import { locationUpdateSchema } from '../validators/run.validator.js';
 import { redis } from '../config/redis.js';
 import { H3_RESOLUTION } from '../config/constants.js';
+import { prisma } from '../config/database.js';
 
 // Defensive H3 compatibility wrappers
 const latLngToCell = h3.latLngToCell || (h3 as any).geoToH3;
@@ -29,8 +30,16 @@ interface PresenceState {
 }
 
 const livePresenceByUserId = new Map<string, PresenceState>();
+const presenceByRoom = new Map<string, Set<string>>();
 const lastLocationUpdateByUserId = new Map<string, number>();
 const connectedSocketsByUserId = new Map<string, number>();
+
+function removePresenceFromRoom(userId: string, room: string): void {
+  const roomMembers = presenceByRoom.get(room);
+  if (!roomMembers) return;
+  roomMembers.delete(userId);
+  if (roomMembers.size === 0) presenceByRoom.delete(room);
+}
 
 /**
  * Returns the exact number of unique authenticated users currently online via Socket.IO
@@ -102,6 +111,7 @@ export function registerSocketHandlers(socket: Socket): void {
           const previousUpdateAt = lastLocationUpdateByUserId.get(userId) ?? 0;
           updateAllowed = now - previousUpdateAt >= 750;
         }
+        if (!socket.connected) return;
         if (!updateAllowed) {
           ack?.({ ok: true });
           return;
@@ -127,6 +137,9 @@ export function registerSocketHandlers(socket: Socket): void {
 
         ack?.({ ok: true });
 
+        // The client may have disconnected while its GPS update was in flight.
+        if (!socket.connected) return;
+
         // Spatial H3 Room Management: Partition users into Resolution 6 parent rooms (~36km²)
         const currentCell = latLngToCell(latitude, longitude, H3_RESOLUTION);
         const parentCell = cellToParent(currentCell, 6);
@@ -150,11 +163,26 @@ export function registerSocketHandlers(socket: Socket): void {
           room: newRoomName,
           updatedAt: now,
         };
+        const previousPresence = livePresenceByUserId.get(userId);
+        if (previousPresence && previousPresence.room !== newRoomName) {
+          removePresenceFromRoom(userId, previousPresence.room);
+        }
         livePresenceByUserId.set(userId, presence);
+        let roomMembers = presenceByRoom.get(newRoomName);
+        if (!roomMembers) {
+          roomMembers = new Set();
+          presenceByRoom.set(newRoomName, roomMembers);
+        }
+        roomMembers.add(userId);
 
-        const nearbyPlayers = Array.from(livePresenceByUserId.values())
-          .filter((p) => p.room === newRoomName && p.userId !== userId && now - p.updatedAt <= 120000)
-          .map(({ room, updatedAt, ...player }) => player);
+        const nearbyPlayers: Omit<PresenceState, 'room' | 'updatedAt'>[] = [];
+        for (const memberId of roomMembers) {
+          if (memberId === userId) continue;
+          const p = livePresenceByUserId.get(memberId);
+          if (!p || now - p.updatedAt > 120000) continue;
+          const { room: _room, updatedAt: _updatedAt, ...player } = p;
+          nearbyPlayers.push(player);
+        }
 
         // Give the sender a snapshot so map markers can render immediately.
         socket.emit('NEARBY_PLAYERS', { players: nearbyPlayers });
@@ -184,7 +212,6 @@ export function registerSocketHandlers(socket: Socket): void {
           });
 
           // Fetch fresh user data to push stats back
-          const prisma = (await import('../config/database.js')).prisma;
           const user = await prisma.user.findUnique({
             where: { id: userId },
             select: { xp: true, level: true },
@@ -232,9 +259,14 @@ export function registerSocketHandlers(socket: Socket): void {
         connectedSocketsByUserId.delete(userId);
       } else {
         connectedSocketsByUserId.set(userId, nextCount);
+        return;
       }
     }
-    livePresenceByUserId.delete(userId);
+    const presence = livePresenceByUserId.get(userId);
+    if (presence) {
+      removePresenceFromRoom(userId, presence.room);
+      livePresenceByUserId.delete(userId);
+    }
     lastLocationUpdateByUserId.delete(userId);
     socket.broadcast.emit('USER_DISCONNECTED', { userId });
   });

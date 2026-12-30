@@ -5,6 +5,7 @@
   "main": "dist/app.js",
   "scripts": {
     "dev": "nodemon",
+    "test": "node --require tsx/cjs --test tests/regressions.test.cjs",
     "build": "npx prisma generate && tsc",
     "start": "node dist/app.js",
     "prisma:generate": "prisma generate",

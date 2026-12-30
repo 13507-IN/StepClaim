@@ -1,25 +1,21 @@
 import { z } from 'zod';
+import { PAGINATION } from '../config/constants.js';
 
-/**
- * Validation schema for leaderboard queries.
- * Supports different leaderboard types, time periods, and pagination.
- */
+const size = z.coerce.number().int().min(1).max(PAGINATION.MAX_PAGE_SIZE);
+const uppercase = z.string().trim().toUpperCase();
+
+// Accept the original all/pageSize parameters as well as GLOBAL/limit.
 export const getLeaderboardSchema = z.object({
-  type: z
-    .enum(['xp', 'distance', 'territories'], {
-      errorMap: () => ({ message: 'Type must be "xp", "distance", or "territories"' }),
-    })
-    .optional()
-    .default('xp'),
-  period: z
-    .enum(['all', 'weekly', 'monthly'], {
-      errorMap: () => ({ message: 'Period must be "all", "weekly", or "monthly"' }),
-    })
-    .optional()
-    .default('all'),
-  page: z.coerce.number().int().min(1).optional().default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
-});
+  type: uppercase.pipe(z.enum(['XP', 'DISTANCE', 'TERRITORIES'])).default('XP'),
+  period: uppercase.pipe(z.enum(['ALL', 'GLOBAL', 'WEEKLY', 'MONTHLY', 'FRIENDS'])).default('GLOBAL'),
+  page: z.coerce.number().int().min(1).max(PAGINATION.MAX_PAGE).default(1),
+  pageSize: size.optional(),
+  limit: size.optional(),
+}).transform(({ type, period, page, pageSize, limit }) => ({
+  type,
+  period: period === 'ALL' ? 'GLOBAL' as const : period,
+  page,
+  limit: limit ?? pageSize ?? PAGINATION.DEFAULT_PAGE_SIZE,
+}));
 
-/** Inferred type from the leaderboard schema */
 export type GetLeaderboardInput = z.infer<typeof getLeaderboardSchema>;

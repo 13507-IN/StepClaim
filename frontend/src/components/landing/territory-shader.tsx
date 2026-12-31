@@ -103,7 +103,6 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string) 
 
 export function TerritoryShader({ className }: { className?: string } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pointerRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -145,14 +144,15 @@ export function TerritoryShader({ className }: { className?: string } = {}) {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
-    let start = performance.now();
+    let start = 0;
+    let visible = false;
     let lastPaint = 0;
     let width = 0;
     let height = 0;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.35);
+      const pixelRatio = Math.min(1, 1100 / rect.width);
       width = Math.max(1, Math.round(rect.width * pixelRatio));
       height = Math.max(1, Math.round(rect.height * pixelRatio));
       if (canvas.width !== width || canvas.height !== height) {
@@ -164,36 +164,40 @@ export function TerritoryShader({ className }: { className?: string } = {}) {
     };
 
     const draw = (now: number) => {
-      if (!reducedMotion.matches && now - lastPaint < 1000 / 30) {
+      if (!visible) return;
+      if (!reducedMotion.matches && now - lastPaint < 1000 / 24) {
         frame = window.requestAnimationFrame(draw);
         return;
       }
-      resize();
-      const elapsed = reducedMotion.matches ? 0 : (now - start) / 1000;
+      const elapsed = reducedMotion.matches ? 0 : Math.min(4, (now - start) / 1000);
       lastPaint = now;
-      gl.uniform1f(time, elapsed);
-      gl.uniform2f(pointer, pointerRef.current.x, pointerRef.current.y);
+      gl.uniform1f(time, 8 * (1 - (1 - elapsed / 4) ** 3));
+      gl.uniform2f(pointer, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-      if (!reducedMotion.matches) frame = window.requestAnimationFrame(draw);
+      if (!reducedMotion.matches && elapsed < 4) frame = window.requestAnimationFrame(draw);
     };
 
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
-    draw(start);
-
-    const onMotionPreferenceChange = () => {
+    const refresh = () => {
       window.cancelAnimationFrame(frame);
-      start = performance.now();
-      if (reducedMotion.matches) draw(start);
-      else frame = window.requestAnimationFrame(draw);
+      if (!visible) return;
+      resize();
+      frame = window.requestAnimationFrame(draw);
     };
-    reducedMotion.addEventListener('change', onMotionPreferenceChange);
+    const viewport = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && !start) start = performance.now();
+      refresh();
+    });
+    viewport.observe(canvas);
+    const observer = new ResizeObserver(refresh);
+    observer.observe(canvas);
+    reducedMotion.addEventListener('change', refresh);
 
     return () => {
       window.cancelAnimationFrame(frame);
-      reducedMotion.removeEventListener('change', onMotionPreferenceChange);
+      reducedMotion.removeEventListener('change', refresh);
+      viewport.disconnect();
       observer.disconnect();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);

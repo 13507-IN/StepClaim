@@ -9,7 +9,7 @@ import { usePWAInstall } from '@/hooks/usePWAInstall';
 const DISMISS_KEY = 'stepclaim_pwa_install_dismissed_at';
 const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export function InstallPrompt() {
+export function InstallPrompt({ inline = false }: { inline?: boolean }) {
   const { canInstall, isIOS, isStandalone, promptInstall } = usePWAInstall();
   const [dismissed, setDismissed] = useState(true);
 
@@ -31,6 +31,16 @@ export function InstallPrompt() {
 
   if (isStandalone || dismissed || (!canInstall && !isIOS)) {
     return null;
+  }
+
+  if (inline) {
+    return canInstall ? (
+      <button type="button" className="site-button site-button-secondary" onClick={() => void promptInstall()}>
+        <Download aria-hidden="true" /> Install app
+      </button>
+    ) : (
+      <p>Tap <Share className="inline size-4" aria-label="Share" /> then Add to Home Screen to install StepClaim.</p>
+    );
   }
 
   return (

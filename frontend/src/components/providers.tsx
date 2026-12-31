@@ -2,10 +2,12 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { PwaRegister } from '@/components/pwa/pwa-register';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -19,7 +21,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <PwaRegister />
       {children}
-      <InstallPrompt />
+      {pathname !== '/' && <InstallPrompt />}
     </QueryClientProvider>
   );
 }

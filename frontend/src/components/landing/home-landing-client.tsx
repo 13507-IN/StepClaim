@@ -4,74 +4,69 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUpRight,
-  Bike,
-  Footprints,
-  Hexagon,
-  MapPin,
-  Route,
-  TrendingUp,
-} from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Crosshair, Hexagon, Play, RotateCcw } from 'lucide-react';
 import { useUserStore } from '@/store/useUserStore';
 import { SiteHeader } from '@/components/layout/site-header';
 import { SiteFooter } from '@/components/layout/footer';
 import { CommunityStats } from '@/components/shared/community-stats';
-import { LandingShowcase } from '@/components/landing/landing-showcase';
+import { InstallPrompt } from '@/components/pwa/install-prompt';
+import { LandingShowcase } from './landing-showcase';
+import { TerritoryShader } from './territory-shader';
+import './landing.css';
 
-const stages = [
-  {
-    name: 'Track',
-    title: 'Record your route',
-    description:
-      'Choose a run, walk, or ride and use the live map to record your route with GPS.',
-    icon: Route,
-  },
-  {
-    name: 'Claim',
-    title: 'Capture territory',
-    description:
-      'Cross a hex on the map to claim it. Other players can take it back on their own routes.',
-    icon: Hexagon,
-  },
-  {
-    name: 'Return',
-    title: 'Build your streak',
-    description:
-      'Earn XP as you move and capture hexes. Head out again to keep your streak going.',
-    icon: TrendingUp,
-  },
+// Pointy-top cells projected onto the road. Each waypoint is one cell apart.
+const route = [
+  [40, 426], [100, 363], [220, 363], [280, 300], [400, 300],
+  [460, 237], [580, 237], [640, 174], [760, 174],
 ];
 
-const mapCells = [
-  [13, 64],
-  [24, 53],
-  [24, 75],
-  [35, 42],
-  [35, 64],
-  [35, 86],
-  [46, 31],
-  [46, 53],
-  [46, 75],
-  [57, 42],
-  [57, 64],
-  [68, 31],
-  [68, 53],
-  [79, 20],
-  [79, 42],
-  [90, 31],
-];
+function CaptureTrail() {
+  const [replay, setReplay] = useState(0);
+
+  return (
+    <div className="capture-trail">
+      <svg key={replay} viewBox="0 0 1000 400" fill="none" aria-hidden="true">
+        <defs>
+          <polygon id="road-hex" points="0,-42 60,-21 60,21 0,42 -60,21 -60,-21" />
+          <pattern id="road-grid" width="120" height="126" x="40" y="48" patternUnits="userSpaceOnUse">
+            <path d="M0 42L60 21V0M60 21L120 42M0 42V84L60 105V126M60 105L120 84V42"
+              stroke="currentColor" strokeOpacity=".4" />
+          </pattern>
+        </defs>
+        <rect className="road-grid" width="100%" height="100%" fill="url(#road-grid)" />
+        {route.map(([x, y], index) => (
+          <use href="#road-hex" x={x} y={y} key={x} className="road-cell"
+            style={{ animationDelay: `${450 + index * 280}ms` }} />
+        ))}
+        <polyline points={route.join(' ')} pathLength="1" className="road-line" />
+        {route.slice(1, -1).map(([x, y], index) => (
+          <circle key={x} cx={x} cy={y} r="5" className="road-stop"
+            style={{ animationDelay: `${730 + index * 280}ms` }} />
+        ))}
+        <g transform="translate(760 174)" className="road-finish">
+          <circle r="22" className="road-ring" />
+          <circle r="10" fill="currentColor" stroke="#152008" strokeWidth="4" />
+        </g>
+      </svg>
+      <button type="button" className="capture-reward" onClick={() => setReplay(replay + 1)}
+        aria-label="Replay territory capture for 40 XP">
+        <span key={replay} className="reward-content">
+          <span className="reward-icon">
+            <Hexagon aria-hidden="true" />
+            <RotateCcw aria-hidden="true" />
+          </span>
+          <span>Territory claimed</span><strong>+40 XP</strong>
+        </span>
+      </button>
+    </div>
+  );
+}
 
 export function HomeLandingClient() {
   const router = useRouter();
   const isAuthenticated = useUserStore((state) => state.isAuthenticated);
-  const [stageIndex, setStageIndex] = useState(1);
-  const stage = stages[stageIndex];
-  const StageIcon = stage.icon;
   const destination = isAuthenticated ? '/run' : '/register';
-  const action = isAuthenticated ? 'Open live map' : 'Create an account';
+  const action = isAuthenticated ? 'Open live map' : 'Start playing';
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -85,153 +80,53 @@ export function HomeLandingClient() {
     <div className="stepclaim-site">
       <SiteHeader />
       <main id="main-content" tabIndex={-1}>
-        <section className="home-hero site-wrap" data-enter aria-labelledby="hero-title">
-          <div className="home-hero-copy">
-            <p className="site-kicker">
-              <MapPin aria-hidden="true" /> The GPS territory game
-            </p>
-            <h1 id="hero-title">
-              Claim your
-              <br /> <span>neighborhood.</span>
-            </h1>
-            <p className="home-intro">
-              Run, walk, or ride to capture territory on a shared map. Track your routes and see how
-              much ground you can hold.
-            </p>
-            <div className="home-actions">
-              <Link href={destination} className="site-button site-button-primary">
-                {action} <ArrowUpRight aria-hidden="true" />
-              </Link>
-              <Link href="#how-it-works" className="site-button site-button-secondary">
-                How it works <ArrowDown aria-hidden="true" />
-              </Link>
-            </div>
-            <ul className="home-activities" aria-label="Supported activities">
-              <li>
-                <Route aria-hidden="true" /> Running
-              </li>
-              <li>
-                <Footprints aria-hidden="true" /> Walking
-              </li>
-              <li>
-                <Bike aria-hidden="true" /> Cycling
-              </li>
-            </ul>
+        <section className="home-hero" data-enter aria-labelledby="hero-title">
+          <div className="hero-scene" data-visual>
+            <Image src="/images/run.webp" alt="Runner sprinting past a city skyline at sunset"
+              fill preload unoptimized />
+            <CaptureTrail />
           </div>
-          <div className="hero-photo" data-visual>
-            <Image
-              src="/images/runner-action.jpg"
-              alt="Runner training on an outdoor path"
-              fill
-              preload
-              sizes="(max-width: 800px) 100vw, 50vw"
-            />
-            <div className="hero-photo-shade" />
-            <div className="hero-map-overlay" aria-hidden="true">
-              {mapCells.slice(2, 14).map(([x, y], index) => (
-                <span
-                  key={x + ':' + y}
-                  style={{ left: `${x}%`, top: `${y}%` }}
-                  data-claimed={index > 2 && index < 9}
-                />
-              ))}
+          <div className="site-wrap hero-content">
+            <div className="hero-copy">
+              <p className="landing-label"><Crosshair aria-hidden="true" /> GPS territory game</p>
+              <h1 id="hero-title">
+                <span>Claim your</span>{' '}
+                <span>territory.</span>
+              </h1>
+              <p className="hero-intro">
+                Run, walk, or cycle to claim real streets on a shared map. Close a loop to capture the whole block.
+              </p>
+              <div className="hero-actions">
+                <Link href={destination} className="site-button site-button-primary">
+                  {action} <ArrowUpRight aria-hidden="true" />
+                </Link>
+                <Link href="/demo" className="site-button site-button-secondary">
+                  <Play aria-hidden="true" fill="currentColor" /> Try demo
+                </Link>
+              </div>
             </div>
-            <Link href="/demo" className="hero-demo-link">
-              <span className="hero-demo-icon">
-                <Hexagon aria-hidden="true" />
-              </span>
-              <span>
-                <strong>Explore the map</strong>
-                <small>Play the interactive demo</small>
-              </span>
-              <ArrowUpRight aria-hidden="true" />
-            </Link>
+            <a className="hero-scroll" href="#how-it-works">
+              <span><ArrowDown aria-hidden="true" /></span> Scroll to explore
+            </a>
           </div>
         </section>
 
-        <CommunityStats variant="landing" />
+        <LandingShowcase />
 
-        <section className="home-how" id="how-it-works" tabIndex={-1} aria-labelledby="how-title">
-          <div className="site-wrap home-how-grid">
-            <div className="home-how-copy">
-              <h2 id="how-title">How territory works</h2>
-              <div className="stage-switcher" role="group" aria-label="Explore the stages">
-                {stages.map(({ name }, index) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={stageIndex === index}
-                    onClick={() => setStageIndex(index)}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-              <div aria-live="polite" className="stage-description">
-                <h3>{stage.title}</h3>
-                <p>{stage.description}</p>
-              </div>
-              <Link href="/demo" className="site-text-link">
-                Try the demo <ArrowRight aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className="home-map-preview" data-moment="territory-stages">
-              <div className="home-map-header">
-                <span>
-                  <StageIcon aria-hidden="true" /> {stage.title}
-                </span>
-                <small>Map preview</small>
-              </div>
-              <div className="preview-map-grid" aria-hidden="true">
-                {mapCells.map(([x, y], index) => (
-                  <span
-                    key={x + ':' + y}
-                    className="preview-hex"
-                    style={{ left: `${x}%`, top: `${y}%` }}
-                    data-claimed={
-                      stageIndex > 0 &&
-                      [
-                        0,
-                        1,
-                        4,
-                        7,
-                        9,
-                        11,
-                        ...(stageIndex === 2 ? [3, 6, 12, 14] : []),
-                      ].includes(index)
-                    }
-                    data-route={[0, 1, 4, 7, 9, 11].includes(index)}
-                  />
-                ))}
-              </div>
-              <div className="map-legend">
-                <span /> {stageIndex === 0 ? 'Tracked route' : 'Claimed territory'}
+        <section className="home-close" aria-labelledby="close-title">
+          <TerritoryShader />
+          <div className="site-wrap">
+            <CommunityStats variant="landing" />
+            <div className="close-copy">
+              <h2 id="close-title">Where will you <em>start?</em></h2>
+              <p>Open StepClaim on your phone and take a lap around your block.</p>
+              <div className="close-actions">
+                <Link href={destination} className="site-button site-button-primary">
+                  {action} <ArrowUpRight aria-hidden="true" />
+                </Link>
+                <InstallPrompt inline />
               </div>
             </div>
-          </div>
-        </section>
-
-        <LandingShowcase destination={destination} />
-
-        <section className="home-close site-wrap" aria-labelledby="close-title">
-          <div className="home-close-photo">
-            <Image
-              src="/images/morning-trail.jpg"
-              alt="A sunlit trail through trees"
-              fill
-              sizes="(max-width: 800px) 100vw, 50vw"
-            />
-          </div>
-          <div className="home-close-copy">
-            <h2 id="close-title">Your first route</h2>
-            <p>
-              Pick a familiar loop or take a new path. Open StepClaim on your phone when you’re
-              ready to move.
-            </p>
-            <Link href={destination} className="site-button site-button-primary">
-              {action} <ArrowUpRight aria-hidden="true" />
-            </Link>
           </div>
         </section>
       </main>

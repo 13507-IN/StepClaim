@@ -93,47 +93,46 @@ export function CommunityStats({ variant = 'landing' }: { variant?: 'landing' | 
     );
   }
 
+  if (!stats) return null;
+
   return (
-    <section className="community-pulse-band" aria-label="Live StepClaim community stats">
-      <div className="site-wrap community-pulse-inner">
-        <div className="community-pulse-head">
-          <span className="community-live-pill">
-            <span className="community-live-dot" aria-hidden="true" />
-            Live Network
+    <div role="group" className="community-pulse-band" aria-label="Live StepClaim community stats">
+      <div className="community-pulse-head">
+        <span className="community-live-pill">
+          <span className="community-live-dot" aria-hidden="true" />
+          Community
+        </span>
+      </div>
+
+      <div className="community-pulse-grid">
+        <div className="community-stat-item">
+          <span className="community-stat-label">
+            <Zap aria-hidden="true" /> Active Now
           </span>
-          <p>Real-time players on the grid right now.</p>
+          <strong className="community-stat-value">{formatMetric(stats?.onlineNow)}</strong>
         </div>
 
-        <div className="community-pulse-grid">
-          <div className="community-stat-item">
-            <span className="community-stat-label">
-              <Zap aria-hidden="true" /> Active Now
-            </span>
-            <strong className="community-stat-value">{formatMetric(stats?.onlineNow)}</strong>
-          </div>
+        <div className="community-stat-item">
+          <span className="community-stat-label">
+            <Users aria-hidden="true" /> Signed-Up Users
+          </span>
+          <strong className="community-stat-value">{formatMetric(stats?.signedUpUsers)}</strong>
+        </div>
 
-          <div className="community-stat-item">
-            <span className="community-stat-label">
-              <Users aria-hidden="true" /> Signed-Up Users
-            </span>
-            <strong className="community-stat-value">{formatMetric(stats?.signedUpUsers)}</strong>
-          </div>
+        <div className="community-stat-item">
+          <span className="community-stat-label">
+            <Activity aria-hidden="true" /> Active Today (24h)
+          </span>
+          <strong className="community-stat-value">{formatMetric(stats?.activeToday)}</strong>
+        </div>
 
-          <div className="community-stat-item">
-            <span className="community-stat-label">
-              <Activity aria-hidden="true" /> Active Today (24h)
-            </span>
-            <strong className="community-stat-value">{formatMetric(stats?.activeToday)}</strong>
-          </div>
-
-          <div className="community-stat-item">
-            <span className="community-stat-label">
-              <Hexagon aria-hidden="true" /> Hexes Claimed
-            </span>
-            <strong className="community-stat-value">{formatMetric(stats?.totalTerritoriesClaimed)}</strong>
-          </div>
+        <div className="community-stat-item">
+          <span className="community-stat-label">
+            <Hexagon aria-hidden="true" /> Hexes Claimed
+          </span>
+          <strong className="community-stat-value">{formatMetric(stats?.totalTerritoriesClaimed)}</strong>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

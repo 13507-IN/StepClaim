@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { DEFAULT_BADGES } from './constants.js';
 
 /**
  * Prisma client singleton.
@@ -58,6 +59,8 @@ export async function ensureBattlesAndPushSchema(): Promise<void> {
       ) AS ok
     `;
     if (existing[0]?.ok) {
+      await ensureDefaultBadges();
+      await cleanupLegacyCoarseTerritories();
       return;
     }
   } catch {
@@ -113,5 +116,66 @@ export async function ensureBattlesAndPushSchema(): Promise<void> {
 
   for (const sql of statements) {
     await prisma.$executeRawUnsafe(sql);
+  }
+
+  await ensureDefaultBadges();
+  await cleanupLegacyCoarseTerritories();
+}
+
+/**
+ * Removes legacy coarse (< Res-10) territory cells so only street-level Res-10
+ * hexes remain on the map and in territory counts.
+ */
+export async function cleanupLegacyCoarseTerritories(): Promise<void> {
+  if (typeof prisma.$queryRaw !== 'function' || typeof prisma.$executeRawUnsafe !== 'function') {
+    return;
+  }
+  try {
+    const stale = await prisma.$queryRaw<{ has_coarse: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM "territories" WHERE "grid_id" NOT LIKE '8a%'
+      ) AS has_coarse
+    `;
+    if (!stale[0]?.has_coarse) return;
+
+    await prisma.$executeRawUnsafe(`DELETE FROM "territories" WHERE "grid_id" NOT LIKE '8a%'`);
+    await prisma.$executeRawUnsafe(`
+      UPDATE "users" u
+      SET "territory_count" = (
+        SELECT COUNT(*)::int FROM "territories" t WHERE t."owner_id" = u."id"
+      )
+    `);
+    await prisma.$executeRawUnsafe(`
+      UPDATE "territory_battles"
+      SET "bounty_active" = false
+      WHERE "grid_id" NOT LIKE '8a%' AND "bounty_active" = true
+    `);
+  } catch {
+    // Non-fatal if tables are unavailable
+  }
+}
+
+/**
+ * Ensures canonical badges exist and descriptions match current eligibility rules.
+ */
+export async function ensureDefaultBadges(): Promise<void> {
+  if (typeof prisma.badge?.upsert !== 'function') return;
+  try {
+    for (const badge of DEFAULT_BADGES) {
+      await prisma.badge.upsert({
+        where: { name: badge.name },
+        update: {
+          description: badge.description,
+          icon: badge.icon,
+        },
+        create: {
+          name: badge.name,
+          description: badge.description,
+          icon: badge.icon,
+        },
+      });
+    }
+  } catch {
+    // Non-fatal if badges table is not ready yet
   }
 }

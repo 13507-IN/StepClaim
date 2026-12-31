@@ -27,7 +27,7 @@ export class PushService {
     PushService.vapidReadyPromise = (async () => {
       const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
       const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
-      const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:support@stepclaim.app';
+      const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:rishirajnatj@gmail.com';
 
       if (envPub && envPriv) {
         webpush.setVapidDetails(subject, envPub, envPriv);

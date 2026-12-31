@@ -46,7 +46,35 @@ export class RunService {
     runId: string,
     userId: string,
     activityType: 'WALKING' | 'RUNNING' | 'CYCLING',
-  ): Promise<{ run: Run; xpGained: number; leveledUp: boolean; previousLevel: number; newLevel: number; streakMilestone: boolean; capturedTerritories: string[] }> {
+  ): Promise<{
+    run: Run;
+    xpGained: number;
+    distanceXpGained: number;
+    captureXpGained: number;
+    reclaimedCount: number;
+    leveledUp: boolean;
+    previousLevel: number;
+    newLevel: number;
+    streakMilestone: boolean;
+    capturedTerritories: string[];
+    unlockedBadges: Array<{ id: string; name: string; description: string; icon: string }>;
+  }> {
+    const preRunUser =
+      typeof prisma.user?.findUnique === 'function'
+        ? await prisma.user.findUnique({
+            where: { id: userId },
+            select: { level: true },
+          })
+        : null;
+    const preRunOwnedBadges =
+      typeof prisma.userBadge?.findMany === 'function'
+        ? await prisma.userBadge.findMany({
+            where: { userId },
+            select: { badgeId: true },
+          })
+        : [];
+    const ownedBeforeIds = new Set(preRunOwnedBadges.map((b) => b.badgeId));
+
     // The row lock serializes completion with trackpoint inserts. A GPS update
     // that acquired the lock first is included; one arriving later sees endTime.
     const finalization = await prisma.$transaction(async (tx) => {
@@ -86,18 +114,23 @@ export class RunService {
 
       const distanceKm = Number((distanceMeters / 1000).toFixed(3));
       const averageSpeed = duration > 0 ? distanceMeters / duration : 0;
-      const xpGained = Math.round((distanceMeters / 100) * XP_RATES[activityType]);
+      const distanceXpGained = Math.round((distanceMeters / 100) * XP_RATES[activityType]);
       const completedRun = await tx.run.update({
         where: { id: runId },
-        data: { endTime, distance: distanceKm, duration, averageSpeed, xpGained },
+        data: { endTime, distance: distanceKm, duration, averageSpeed, xpGained: distanceXpGained },
       });
 
-      return { run: completedRun, distanceKm, xpGained, locations: run.locations };
+      return { run: completedRun, distanceKm, distanceXpGained, locations: run.locations };
     });
-    const { run: completedRun, distanceKm, xpGained, locations } = finalization;
+    let { run: completedRun } = finalization;
+    const { distanceKm, distanceXpGained, locations } = finalization;
 
     // Capture full route path cells + enclosed loop interior cells upon completion
     let capturedTerritories: string[] = [];
+    let captureXpGained = 0;
+    let reclaimedCount = 0;
+    let allRunHexes: string[] = [];
+
     if (locations.length >= 1) {
       const cellsToClaim = new Set<string>();
       cellsToClaim.add(
@@ -121,12 +154,20 @@ export class RunService {
         Array.from(cellsToClaim),
       );
       capturedTerritories = batchCapture.capturedGridIds;
+      captureXpGained = batchCapture.xpGained;
+      reclaimedCount = batchCapture.reclaimedCount;
+      allRunHexes = Array.from(cellsToClaim).slice(0, 600);
+    }
 
-      // Persist all path/enclosed H3 cells touched during this run for Capture Replay
-      const allRunHexes = Array.from(cellsToClaim).slice(0, 600);
-      await prisma.run.update({
+    const totalXpGained = distanceXpGained + captureXpGained;
+    if (allRunHexes.length > 0 || captureXpGained > 0) {
+      // Persist path/enclosed H3 cells and total run+capture XP for summaries & Capture Replay
+      completedRun = await prisma.run.update({
         where: { id: runId },
-        data: { capturedHexes: allRunHexes },
+        data: {
+          ...(allRunHexes.length > 0 ? { capturedHexes: allRunHexes } : {}),
+          xpGained: totalXpGained,
+        },
       });
     }
 
@@ -136,23 +177,51 @@ export class RunService {
       data: { totalDistance: { increment: distanceKm } },
     });
 
-    // Award XP to user and log activity
-    const awardResult = await this.gamificationService.awardXP(userId, xpGained, 'RUN_COMPLETED', distanceKm);
+    // Award distance XP to user and log activity
+    const awardResult = await this.gamificationService.awardXP(
+      userId,
+      distanceXpGained,
+      'RUN_COMPLETED',
+      distanceKm,
+    );
 
     // Trigger daily streak check (requires 1km daily movement)
     const streakMilestone = await this.gamificationService.checkDailyStreak(userId);
 
-    // Check general badge awards (100km, Marathoner, Speed Runner, etc.)
+    // Check general badge awards (100km, Marathoner, Speed Runner, Night Runner, Early Bird, etc.)
     await this.gamificationService.checkBadgeEligibility(userId);
+
+    const previousLevel = preRunUser?.level ?? awardResult.previousLevel;
+    const newLevel = awardResult.newLevel;
+
+    let unlockedBadges: Array<{ id: string; name: string; description: string; icon: string }> = [];
+    if (typeof prisma.userBadge?.findMany === 'function') {
+      const currentOwned = await prisma.userBadge.findMany({
+        where: { userId },
+        include: { badge: true },
+      });
+      unlockedBadges = currentOwned
+        .filter((ub) => !ownedBeforeIds.has(ub.badgeId) && Boolean(ub.badge))
+        .map((ub) => ({
+          id: ub.badge.id,
+          name: ub.badge.name,
+          description: ub.badge.description,
+          icon: ub.badge.icon,
+        }));
+    }
 
     return {
       run: completedRun,
-      xpGained,
-      leveledUp: awardResult.leveledUp,
-      previousLevel: awardResult.previousLevel,
-      newLevel: awardResult.newLevel,
+      xpGained: totalXpGained,
+      distanceXpGained,
+      captureXpGained,
+      reclaimedCount,
+      leveledUp: newLevel > previousLevel,
+      previousLevel,
+      newLevel,
       streakMilestone,
       capturedTerritories,
+      unlockedBadges,
     };
   }
 

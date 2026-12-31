@@ -136,6 +136,39 @@ export class GamificationService {
       await tryAwardBadge('Speed Runner');
     }
 
+    // 8 & 9. Time-of-day badges (Night Runner: 22:00-04:59, Early Bird: 00:00-05:59)
+    if (
+      (!ownedNames.has('Night Runner') || !ownedNames.has('Early Bird')) &&
+      typeof prisma.run?.findMany === 'function'
+    ) {
+      const completedRuns = await prisma.run.findMany({
+        where: { userId, endTime: { not: null } },
+        select: { startTime: true },
+        orderBy: { startTime: 'desc' },
+        take: 250,
+      });
+
+      let hasNightRun = false;
+      let hasEarlyBirdRun = false;
+      for (const completed of completedRuns) {
+        const startHour = new Date(completed.startTime).getHours();
+        if (startHour >= 22 || startHour < 5) {
+          hasNightRun = true;
+        }
+        if (startHour < 6) {
+          hasEarlyBirdRun = true;
+        }
+        if (hasNightRun && hasEarlyBirdRun) break;
+      }
+
+      if (hasNightRun) {
+        await tryAwardBadge('Night Runner');
+      }
+      if (hasEarlyBirdRun) {
+        await tryAwardBadge('Early Bird');
+      }
+    }
+
     return unlockedBadges;
   }
 

@@ -42,7 +42,7 @@ export async function resolveSectorName(gridId: string): Promise<string> {
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=15&addressdetails=1`,
         {
           headers: {
-            'User-Agent': 'StepClaim/1.0 (https://stepclaim.app)',
+            'User-Agent': 'StepClaim/1.0 (https://stepclaim.cv)',
             Accept: 'application/json',
           },
           signal: controller.signal,

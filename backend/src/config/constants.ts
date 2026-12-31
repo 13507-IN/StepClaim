@@ -64,6 +64,56 @@ export const STREAK = {
   MIN_DAILY_DISTANCE: 1000,
 } as const;
 
+// ─── Badges ─────────────────────────────────────────────────────────────────
+
+export const DEFAULT_BADGES = [
+  {
+    name: 'First Capture',
+    description: 'Capture your first territory',
+    icon: '🏴',
+  },
+  {
+    name: 'Explorer',
+    description: 'Hold 10 territories or reach Level 10',
+    icon: '🧭',
+  },
+  {
+    name: 'Territory King',
+    description: 'Hold 50 territories or reach Level 50',
+    icon: '👑',
+  },
+  {
+    name: '100km Club',
+    description: 'Reach 100km total distance',
+    icon: '💯',
+  },
+  {
+    name: '7 Day Streak',
+    description: 'Maintain a 7-day movement streak',
+    icon: '🔥',
+  },
+  {
+    name: 'Marathoner',
+    description: 'Complete a 42.195km single run',
+    icon: '🏃',
+  },
+  {
+    name: 'Speed Runner',
+    description: 'Average 5.5+ m/s (~20 km/h) in a completed run',
+    icon: '⚡',
+  },
+  {
+    name: 'Night Runner',
+    description: 'Complete a run between 10 PM and 5 AM',
+    icon: '🌙',
+  },
+  {
+    name: 'Early Bird',
+    description: 'Complete a run before 6 AM',
+    icon: '🌅',
+  },
+] as const;
+
 // ─── Pagination ─────────────────────────────────────────────────────────────
 
 /** Default pagination settings */

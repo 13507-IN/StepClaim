@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { DynamicMap } from '@/components/map/dynamic-map';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints, Share2, Film, Map as MapIcon } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Flame, Gauge, Navigation, Route, Footprints, Share2, Film, Map as MapIcon, Sparkles, Trophy, Zap, Hexagon } from 'lucide-react';
 import { runService, RunDetailItem } from '@/services/run.api';
 import { territoryService } from '@/services/territory.api';
 import { useUserStore, calculateSteps, calculateCalories } from '@/store/useUserStore';
@@ -13,6 +13,25 @@ import { calculateDistance } from '@/lib/utils';
 import { refineRoutePolyline } from '@/lib/gpsFilter';
 import { ShareRouteModal } from '@/components/run/share-route-modal';
 import { CaptureReplayPlayer } from '@/components/run/capture-replay-player';
+import { getLevelProgress, getRankTitle } from '@/lib/gamification';
+
+interface RunRewardSummary {
+  xpGained: number;
+  distanceXpGained: number;
+  captureXpGained: number;
+  reclaimedCount: number;
+  leveledUp: boolean;
+  previousLevel: number;
+  newLevel: number;
+  streakMilestone: boolean;
+  capturedCount: number;
+  unlockedBadges: Array<{
+    id: string;
+    name: string;
+    description: string;
+    icon: string;
+  }>;
+}
 
 export default function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -25,6 +44,23 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'map' | 'replay'>('map');
+  const [rewardSummary, setRewardSummary] = useState<RunRewardSummary | null>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        const storageKey = `stepclaim_run_reward:${runId}`;
+        const raw = sessionStorage.getItem(storageKey);
+        if (raw) {
+          setRewardSummary(JSON.parse(raw) as RunRewardSummary);
+          sessionStorage.removeItem(storageKey);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [runId]);
 
   useEffect(() => {
     async function loadData() {
@@ -156,6 +192,8 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     avgSpeedVal >= 16 ? 'CYCLING' : avgSpeedVal >= 7 ? 'RUNNING' : 'WALKING';
   const runSteps = calculateSteps(run.distance, currentUser?.height || 175, inferredActivity);
   const runCalories = calculateCalories(run.distance, currentUser?.weight || 70, inferredActivity);
+  const displayXp = rewardSummary?.xpGained ?? run.xpGained ?? 0;
+  const levelInfo = currentUser ? getLevelProgress(currentUser.xp || 0) : null;
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-6xl mx-auto pb-12">
@@ -204,7 +242,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
           <div className="bg-[#2dd4bf]/10 border border-[#2dd4bf]/30 text-[#2dd4bf] px-3.5 py-2 rounded-xl text-center">
             <span className="text-[10px] font-semibold uppercase tracking-wider block">XP Awarded</span>
-            <span className="text-lg sm:text-xl font-extrabold">+{run.xpGained || 0} XP</span>
+            <span className="text-lg sm:text-xl font-extrabold">+{displayXp} XP</span>
           </div>
           <Button
             onClick={() => setShareOpen(true)}
@@ -216,6 +254,106 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           </Button>
         </div>
       </div>
+
+      {/* Post-Run Gamification Reward Summary */}
+      {rewardSummary && (
+        <div className="rounded-2xl border border-[#dcfa79]/35 bg-gradient-to-br from-[#17231a] to-[#101613] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#dcfa79] text-[#101613]">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-white">
+                  {rewardSummary.leveledUp
+                    ? `Level Up! Level ${rewardSummary.previousLevel} → Level ${rewardSummary.newLevel} (${getRankTitle(rewardSummary.newLevel)})`
+                    : 'Run Rewards Summary'}
+                </h2>
+                <p className="text-xs text-[#acb8ae]">
+                  Total earned from distance, new hex claims, and rival bounties
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {rewardSummary.streakMilestone && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
+                  <Flame className="h-3.5 w-3.5" />
+                  Daily Streak Extended!
+                </span>
+              )}
+              {rewardSummary.reclaimedCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#2dd4bf]/40 bg-[#2dd4bf]/15 px-3 py-1 text-xs font-bold text-[#2dd4bf]">
+                  <Zap className="h-3.5 w-3.5" />
+                  {rewardSummary.reclaimedCount}× 2x Reclaim Bounty
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#949494]">
+                Distance XP
+              </span>
+              <p className="mt-1 text-lg font-bold text-white">
+                +{rewardSummary.distanceXpGained} XP
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#949494] flex items-center gap-1">
+                <Hexagon className="h-3 w-3 text-[#dcfa79]" />
+                Capture XP ({rewardSummary.capturedCount} hexes)
+              </span>
+              <p className="mt-1 text-lg font-bold text-[#dcfa79]">
+                +{rewardSummary.captureXpGained} XP
+              </p>
+            </div>
+            {levelInfo && (
+              <div className="col-span-2 sm:col-span-1 rounded-xl border border-white/10 bg-black/25 p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#949494]">
+                  <span>{levelInfo.title}</span>
+                  <span className="text-[#dcfa79]">{levelInfo.progressPercent}%</span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-[#dcfa79]"
+                    style={{ width: `${levelInfo.progressPercent}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-[#949494]">
+                  {levelInfo.nextLevelTitle
+                    ? `${levelInfo.xpRemaining.toLocaleString('en-US')} XP to ${levelInfo.nextLevelTitle}`
+                    : 'Max rank reached'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {rewardSummary.unlockedBadges.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-yellow-300 flex items-center gap-1.5">
+                <Trophy className="h-3.5 w-3.5" />
+                Badges Unlocked on This Run
+              </p>
+              <div className="flex flex-wrap gap-2.5">
+                {rewardSummary.unlockedBadges.map((badge) => (
+                  <div
+                    key={badge.id}
+                    className="inline-flex items-center gap-2 rounded-xl border border-yellow-400/35 bg-yellow-400/10 px-3 py-2"
+                  >
+                    <span className="text-lg" aria-hidden="true">{badge.icon}</span>
+                    <div>
+                      <p className="text-xs font-bold text-white">{badge.name}</p>
+                      <p className="text-[11px] text-yellow-100/80">{badge.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Interactive Full Path Map / Capture Replay Toggle */}
       <div className="space-y-3">
@@ -288,7 +426,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                 calories: runCalories,
                 routePath,
                 capturedHexes: run.capturedHexes,
-                xpGained: run.xpGained,
+                xpGained: displayXp,
               }}
               format="post"
               autoPlay={true}
@@ -408,7 +546,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
           calories: runCalories,
           routePath,
           capturedHexes: run.capturedHexes,
-          xpGained: run.xpGained,
+          xpGained: displayXp,
         }}
       />
     </div>

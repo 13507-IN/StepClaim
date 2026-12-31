@@ -14,10 +14,20 @@ export interface RunSession {
 export interface RunEndResult {
   run: RunHistoryItem;
   xpGained: number;
+  distanceXpGained?: number;
+  captureXpGained?: number;
+  reclaimedCount?: number;
   leveledUp: boolean;
   previousLevel: number;
   newLevel: number;
   streakMilestone: boolean;
+  capturedTerritories?: string[];
+  unlockedBadges?: Array<{
+    id: string;
+    name: string;
+    description: string;
+    icon: string;
+  }>;
 }
 
 export interface RunLocation {

@@ -538,8 +538,28 @@ export default function LiveRunPage() {
         socket.emit('RUN_ENDED', { runId: activeRunId });
       }
       
-      await runService.endRun(activeRunId, activityTypeRef.current);
+      const endResult = await runService.endRun(activeRunId, activityTypeRef.current);
       setActiveRunId(null);
+
+      try {
+        sessionStorage.setItem(
+          `stepclaim_run_reward:${finishedRunId}`,
+          JSON.stringify({
+            xpGained: endResult.xpGained,
+            distanceXpGained: endResult.distanceXpGained ?? 0,
+            captureXpGained: endResult.captureXpGained ?? 0,
+            reclaimedCount: endResult.reclaimedCount ?? 0,
+            leveledUp: endResult.leveledUp,
+            previousLevel: endResult.previousLevel,
+            newLevel: endResult.newLevel,
+            streakMilestone: endResult.streakMilestone,
+            capturedCount: endResult.capturedTerritories?.length ?? 0,
+            unlockedBadges: endResult.unlockedBadges ?? [],
+          }),
+        );
+      } catch {
+        // Ignore storage quota or private-mode restrictions
+      }
       
       // Refetch user stats (distance, territories) to update dashboard seamlessly
       try {

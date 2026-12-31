@@ -10,6 +10,8 @@ import { runService, RunHistoryItem } from '@/services/run.api';
 import { territoryService, Territory } from '@/services/territory.api';
 import { TerritoryBattleFeed } from '@/components/battles/territory-battle-feed';
 import { CommunityStats } from '@/components/shared/community-stats';
+import { LeaderboardPanel } from '@/components/leaderboard/leaderboard-panel';
+import { getLevelProgress } from '@/lib/gamification';
 
 type ActivityItem = 
   | { type: 'RUN'; data: RunHistoryItem; timestamp: Date }
@@ -52,8 +54,8 @@ export default function DashboardOverview() {
     return <div className="p-6 text-center">Loading dashboard...</div>;
   }
 
-  // Calculate XP progress to next level (mock logic: 1000 XP per level)
-  const xpProgress = (user.xp % 1000) / 10;
+  const levelInfo = getLevelProgress(user.xp || 0);
+  const displayLevel = Math.max(user.level || 1, levelInfo.level);
 
   const getActivityName = (hour: number) => {
     if (hour >= 5 && hour < 12) return 'Morning Run';
@@ -138,17 +140,35 @@ export default function DashboardOverview() {
 
         <Card className="border-[#20282b] bg-[#121719] col-span-2 sm:col-span-1">
           <CardHeader className="pb-1 sm:pb-2">
-            <CardTitle className="text-xs sm:text-sm font-medium text-[#b4b4b4]">Level</CardTitle>
+            <CardTitle className="text-xs sm:text-sm font-medium text-[#b4b4b4]">
+              Level &middot; {levelInfo.title}
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight text-white">{user.level || 1}</div>
+            <div className="mt-1 sm:mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                {displayLevel}
+              </span>
+              <span className="text-[11px] font-mono text-[#dcfa79]">
+                {(user.xp || 0).toLocaleString('en-US')} XP
+              </span>
+            </div>
             <div className="flex items-center gap-3 mt-2 sm:mt-3">
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-[var(--color-primary)]" style={{ width: `${xpProgress}%` }} />
+                <div
+                  className="h-full rounded-full bg-[var(--color-primary)] transition-all"
+                  style={{ width: `${levelInfo.progressPercent}%` }}
+                />
               </div>
-              <span className="text-[10px] sm:text-xs font-medium text-[#b4b4b4]">{Math.floor(xpProgress)}%</span>
+              <span className="text-[10px] sm:text-xs font-medium text-[#b4b4b4]">
+                {levelInfo.progressPercent}%
+              </span>
             </div>
-            <p className="mt-1 sm:mt-2 text-[10px] sm:text-xs text-[#949494]">Level progress</p>
+            <p className="mt-1 sm:mt-2 text-[10px] sm:text-xs text-[#949494]">
+              {levelInfo.nextLevelTitle
+                ? `${levelInfo.xpRemaining.toLocaleString('en-US')} XP to ${levelInfo.nextLevelTitle}`
+                : 'Max rank reached'}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -246,6 +266,9 @@ export default function DashboardOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Compact Top Runners Leaderboard */}
+      <LeaderboardPanel compact limit={5} />
     </div>
   );
 }

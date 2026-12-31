@@ -86,6 +86,7 @@ export function SiteFooter({ compact = false }: SiteFooterProps) {
             <Link href="/demo">Interactive demo</Link>
             <Link href="/run">Live map</Link>
             <Link href="/battles">Territory battles</Link>
+            <Link href="/leaderboard">Leaderboard</Link>
             <Link href="/dashboard">Dashboard</Link>
           </nav>
 

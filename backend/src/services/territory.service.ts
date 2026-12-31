@@ -18,6 +18,19 @@ const cellToBoundary = h3.cellToBoundary || (h3 as any).h3ToGeoBoundary;
 const gridPathCells = h3.gridPathCells || (h3 as any).h3Line;
 const polygonToCells = h3.polygonToCells || (h3 as any).polyfill;
 const cellToLatLng = h3.cellToLatLng || (h3 as any).h3ToGeo;
+const getResolution = h3.getResolution || (h3 as any).h3GetResolution;
+const isValidCell = h3.isValidCell || (h3 as any).h3IsValid;
+
+function isTargetResHex(gridId: string): boolean {
+  if (!gridId) return false;
+  if (typeof isValidCell === 'function' && !isValidCell(gridId)) {
+    return false;
+  }
+  if (typeof getResolution === 'function') {
+    return getResolution(gridId) === H3_RESOLUTION;
+  }
+  return gridId.startsWith('8a');
+}
 
 // Bounded caches for pure H3 geometry lookups (hex boundaries and grid disks)
 function cacheGeometry<T>(capacity: number, compute: (gridId: string) => T) {
@@ -66,9 +79,7 @@ export class TerritoryService {
   }
 
   /**
-   * Compute all H3 cells connecting two GPS coordinates along a route segment.
-   * Starts at H3_RESOLUTION (9) for street-level detail and automatically steps down
-   * resolution if a single segment spans a very large distance (> ~60km).
+   * Compute all H3 Resolution-10 cells connecting two GPS coordinates along a route segment.
    */
   getPathCellsBetweenPoints(
     lat1: number,
@@ -77,23 +88,21 @@ export class TerritoryService {
     lng2: number,
     maxCells = 240,
   ): string[] {
-    for (let res = H3_RESOLUTION; res >= 5; res--) {
-      try {
-        const startCell = latLngToCell(lat1, lng1, res);
-        const endCell = latLngToCell(lat2, lng2, res);
-        if (startCell === endCell) {
-          return [startCell];
-        }
-        const path = gridPathCells(startCell, endCell);
-        if (Array.isArray(path) && path.length > 0 && path.length <= maxCells) {
-          return path;
-        }
-      } catch {
-        // Fallback if gridPathCells hits a pentagon distortion
+    try {
+      const startCell = latLngToCell(lat1, lng1, H3_RESOLUTION);
+      const endCell = latLngToCell(lat2, lng2, H3_RESOLUTION);
+      if (startCell === endCell) {
+        return [startCell];
       }
+      const path = gridPathCells(startCell, endCell);
+      if (Array.isArray(path) && path.length > 0 && path.length <= maxCells) {
+        return path;
+      }
+    } catch {
+      // Fallback if gridPathCells hits a pentagon distortion
     }
 
-    // Linear fallback sampling at H3_RESOLUTION
+    // Linear fallback sampling strictly at H3_RESOLUTION
     const cells = new Set<string>();
     const steps = Math.min(maxCells, 40);
     for (let i = 0; i <= steps; i++) {
@@ -106,8 +115,7 @@ export class TerritoryService {
   }
 
   /**
-   * Compute H3 cells filling the interior of a closed (or nearly closed) route loop.
-   * Uses bounding-box area estimation to pick the highest H3 resolution that fits within maxCells.
+   * Compute H3 Resolution-10 cells filling the interior of a closed (or nearly closed) route loop.
    */
   getEnclosedLoopCells(
     points: { latitude: number; longitude: number }[],
@@ -153,26 +161,23 @@ export class TerritoryService {
     const heightKm = Math.abs(maxLat - minLat) * 111;
     const approxAreaKm2 = widthKm * heightKm;
 
-    // Pick a fast starting resolution based on bounding box area (~0.015 km² per Res-10 cell)
-    let startRes = H3_RESOLUTION;
-    if (approxAreaKm2 > 1000) startRes = 7;
-    else if (approxAreaKm2 > 120) startRes = 8;
-    else if (approxAreaKm2 > 10) startRes = 9;
+    // Skip oversized bounding boxes (e.g. GPS jump) instead of stepping down to coarse hex sizes
+    if (approxAreaKm2 > 15) {
+      return [];
+    }
 
     const ring: [number, number][] = points.map((p) => [p.latitude, p.longitude]);
     if (first.latitude !== last.latitude || first.longitude !== last.longitude) {
       ring.push([first.latitude, first.longitude]);
     }
 
-    for (let res = startRes; res >= 4; res--) {
-      try {
-        const cells = polygonToCells(ring, res);
-        if (Array.isArray(cells) && cells.length > 0 && cells.length <= maxCells) {
-          return cells;
-        }
-      } catch {
-        // Ignore invalid/degenerate ring and try next resolution
+    try {
+      const cells = polygonToCells(ring, H3_RESOLUTION);
+      if (Array.isArray(cells) && cells.length > 0 && cells.length <= maxCells) {
+        return cells;
       }
+    } catch {
+      // Ignore invalid/degenerate ring
     }
 
     return [];
@@ -192,7 +197,7 @@ export class TerritoryService {
     reclaimedCount: number;
     status: 'claimed' | 'recaptured' | 'reclaimed' | 'already_owned' | 'error';
   }> {
-    const gridIds = Array.from(new Set(rawGridIds.filter(Boolean)));
+    const gridIds = Array.from(new Set(rawGridIds.filter((id) => isTargetResHex(id))));
     if (gridIds.length === 0) {
       return { captured: false, capturedGridIds: [], xpGained: 0, reclaimedCount: 0, status: 'already_owned' };
     }
@@ -838,7 +843,9 @@ export class TerritoryService {
       },
     });
 
-    return battles.map((b) => {
+    return battles
+      .filter((b) => isTargetResHex(b.gridId))
+      .map((b) => {
       let center: [number, number] | null = null;
       if (typeof cellToLatLng === 'function') {
         try {
@@ -882,10 +889,10 @@ export class TerritoryService {
       },
     });
 
-    // Deduplicate by gridId (keep latest steal)
+    // Deduplicate by gridId (keep latest steal) and only include Res-10 cells
     const seen = new Set<string>();
     const unique = bounties.filter((b) => {
-      if (seen.has(b.gridId)) return false;
+      if (!isTargetResHex(b.gridId) || seen.has(b.gridId)) return false;
       seen.add(b.gridId);
       return true;
     });

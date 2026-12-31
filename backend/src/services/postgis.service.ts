@@ -92,6 +92,7 @@ export class PostgisService {
       FROM territories t
       LEFT JOIN users u ON u.id = t.owner_id
       WHERE t.center_geog IS NOT NULL
+        AND t.grid_id LIKE '8a%'
         AND ST_DWithin(
           t.center_geog,
           ST_MakePoint(${lng}::float8, ${lat}::float8)::geography,

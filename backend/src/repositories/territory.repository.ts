@@ -55,7 +55,7 @@ export class TerritoryRepository {
    */
   async findByOwnerId(ownerId: string): Promise<Territory[]> {
     return prisma.territory.findMany({
-      where: { ownerId },
+      where: { ownerId, gridId: { startsWith: '8a' } },
       orderBy: { capturedAt: 'desc' },
     });
   }
@@ -65,7 +65,7 @@ export class TerritoryRepository {
    */
   async findAllCaptured(limit = 3000) {
     return prisma.territory.findMany({
-      where: { ownerId: { not: null } },
+      where: { ownerId: { not: null }, gridId: { startsWith: '8a' } },
       orderBy: { lastActivity: 'desc' },
       take: limit,
       select: {
@@ -113,7 +113,7 @@ export class TerritoryRepository {
    */
   async countByOwnerId(ownerId: string): Promise<number> {
     return prisma.territory.count({
-      where: { ownerId },
+      where: { ownerId, gridId: { startsWith: '8a' } },
     });
   }
 
@@ -121,6 +121,8 @@ export class TerritoryRepository {
    * Find the total captured territories.
    */
   async countAll(): Promise<number> {
-    return prisma.territory.count();
+    return prisma.territory.count({
+      where: { gridId: { startsWith: '8a' } },
+    });
   }
 }

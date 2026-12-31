@@ -1,4 +1,4 @@
-import { cellToBoundary, cellToLatLng, latLngToCell } from 'h3-js';
+import { cellToBoundary, cellToLatLng, getResolution, isValidCell, latLngToCell } from 'h3-js';
 
 const H3_RESOLUTION = 10;
 
@@ -87,9 +87,11 @@ export function prepareCaptureReplay(
     }
   }
 
-  // Include any additional enclosed / server-recorded hexes not directly under a point
+  // Include any additional enclosed / server-recorded Res-10 hexes not directly under a point
   if (stats.capturedHexes && stats.capturedHexes.length > 0) {
-    const extra = stats.capturedHexes.filter((g) => g && !seenHex.has(g));
+    const extra = stats.capturedHexes.filter(
+      (g) => g && isValidCell(g) && getResolution(g) === H3_RESOLUTION && !seenHex.has(g),
+    );
     extra.slice(0, 60).forEach((gridId, idx) => {
       try {
         seenHex.add(gridId);
@@ -447,6 +449,6 @@ export function renderCaptureReplayFrame(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#2dd4bf';
   ctx.font = '800 22px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('stepclaim.app', W - 76, footerY);
+  ctx.fillText('stepclaim.cv', W - 76, footerY);
   ctx.textAlign = 'left';
 }

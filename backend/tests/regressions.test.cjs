@@ -264,3 +264,195 @@ test('boundary cache evicts the oldest entry while retaining recently used cells
   assert.equal(boundary(0), hot);
   assert.notEqual(boundary(1), cold);
 });
+
+test('Night Runner and Early Bird badges evaluate completed run start hours', async () => {
+  const service = new GamificationService();
+  const nightBadge = { id: 'night', name: 'Night Runner' };
+  const earlyBadge = { id: 'early', name: 'Early Bird' };
+  const owned = new Set();
+  const completedRuns = [{ startTime: new Date(2026, 11, 30, 12, 30, 0) }];
+
+  prisma.user = { findUnique: async () => ({ territoryCount: 0, level: 1, totalDistance: 0, streak: 0 }) };
+  prisma.badge = { findMany: async () => [nightBadge, earlyBadge] };
+  prisma.userBadge = {
+    findMany: async () => Array.from(owned).map(id => ({ badge: id === 'night' ? nightBadge : earlyBadge })),
+    createManyAndReturn: async ({ data }) => {
+      const badgeId = data[0].badgeId;
+      if (owned.has(badgeId)) return [];
+      owned.add(badgeId);
+      return [{ badge: badgeId === 'night' ? nightBadge : earlyBadge }];
+    },
+  };
+  prisma.activity = { create: async () => ({}) };
+  prisma.$transaction = async callback => callback(prisma);
+  prisma.run = {
+    aggregate: async () => ({ _max: { distance: 2, averageSpeed: 3 } }),
+    findMany: async () => completedRuns,
+  };
+
+  assert.deepEqual(await service.checkBadgeEligibility('me'), []);
+
+  completedRuns.push({ startTime: new Date(2026, 11, 30, 23, 15, 0) });
+  const nightUnlocked = await service.checkBadgeEligibility('me');
+  assert.deepEqual(nightUnlocked.map(b => b.badge.name), ['Night Runner']);
+
+  completedRuns.push({ startTime: new Date(2026, 11, 31, 5, 30, 0) });
+  const earlyUnlocked = await service.checkBadgeEligibility('me');
+  assert.deepEqual(earlyUnlocked.map(b => b.badge.name), ['Early Bird']);
+});
+
+test('endRun combines distance and capture XP and preserves cross-step level-up', async (t) => {
+  const service = new RunService();
+  let userState = { xp: 470, level: 1, streak: 0, territoryCount: 0, totalDistance: 0 };
+  const ownedBadges = [];
+  const runRecord = {
+    id: 'run-1',
+    userId: 'me',
+    startTime: new Date(Date.now() - 60_000),
+    endTime: null,
+    distance: 0,
+    duration: 0,
+    averageSpeed: 0,
+    xpGained: 0,
+    capturedHexes: [],
+    locations: [
+      { latitude: 28.6139, longitude: 77.209, timestamp: new Date(Date.now() - 60_000) },
+      { latitude: 28.6148, longitude: 77.209, timestamp: new Date() },
+    ],
+  };
+  const firstBadge = { id: 'first', name: 'First Capture', description: 'Capture your first territory', icon: '🏴' };
+
+  prisma.user = {
+    findUnique: async () => ({ ...userState }),
+    update: async ({ data }) => {
+      if (data.totalDistance?.increment) userState.totalDistance += data.totalDistance.increment;
+      if (data.xp !== undefined) userState.xp = data.xp;
+      if (data.level !== undefined) userState.level = data.level;
+      return { ...userState };
+    },
+  };
+  prisma.userBadge = {
+    findMany: async () => ownedBadges,
+  };
+  prisma.run = {
+    findUnique: async () => runRecord,
+    update: async ({ data }) => Object.assign(runRecord, data),
+    aggregate: async () => ({ _sum: { distance: 0 }, _max: { distance: 0.1, averageSpeed: 2 } }),
+    findMany: async () => [{ startTime: new Date(2026, 11, 30, 12, 0, 0) }],
+  };
+  prisma.activity = {
+    findFirst: async () => null,
+    create: async () => ({}),
+  };
+  prisma.badge = { findMany: async () => [firstBadge] };
+  prisma.$transaction = async callback => {
+    const tx = {
+      $queryRaw: async () => [],
+      run: prisma.run,
+      user: prisma.user,
+    };
+    return callback(tx);
+  };
+
+  t.mock.method(TerritoryService.prototype, 'captureTerritoryBatch', async () => {
+    // Crossing 500 XP threshold happens during capture step before distance XP is added
+    userState.xp += 80;
+    userState.level = 5;
+    userState.territoryCount = 1;
+    ownedBadges.push({ badgeId: 'first', badge: firstBadge });
+    return {
+      captured: true,
+      capturedGridIds: ['hex-1'],
+      xpGained: 80,
+      reclaimedCount: 1,
+      status: 'reclaimed',
+    };
+  });
+
+  const result = await service.endRun('run-1', 'me', 'RUNNING');
+  assert.equal(result.distanceXpGained, 10);
+  assert.equal(result.captureXpGained, 80);
+  assert.equal(result.xpGained, 90);
+  assert.equal(result.run.xpGained, 90);
+  assert.equal(result.reclaimedCount, 1);
+  assert.equal(result.previousLevel, 1);
+  assert.equal(result.newLevel, 5);
+  assert.equal(result.leveledUp, true);
+  assert.deepEqual(result.unlockedBadges.map(b => b.name), ['First Capture']);
+});
+
+test('territory paths, enclosed loops, and batch captures strictly reject coarse non-Res-10 hexes', async () => {
+  const service = new TerritoryService();
+
+  // Long segment (> 240 Res-10 cells) must fall back to Res-10 sampling, never coarse Res-9/8/5 hexes
+  const longPath = service.getPathCellsBetweenPoints(22.50, 88.30, 22.90, 88.70);
+  assert.ok(longPath.length > 0);
+  assert.ok(longPath.every(id => h3.getResolution(id) === 10));
+
+  // Small Res-10 loop fills strictly at Res-10
+  const smallLoop = [
+    { latitude: 22.517, longitude: 88.381 },
+    { latitude: 22.519, longitude: 88.381 },
+    { latitude: 22.519, longitude: 88.384 },
+    { latitude: 22.517, longitude: 88.384 },
+  ];
+  const enclosed = service.getEnclosedLoopCells(smallLoop);
+  assert.ok(enclosed.every(id => h3.getResolution(id) === 10));
+
+  // Oversized bounding box (> 15 km^2) returns [] instead of coarse Res-9/8/7 hexes
+  const giantLoop = [
+    { latitude: 22.45, longitude: 88.30 },
+    { latitude: 22.55, longitude: 88.30 },
+    { latitude: 22.55, longitude: 88.45 },
+    { latitude: 22.45, longitude: 88.45 },
+  ];
+  assert.deepEqual(service.getEnclosedLoopCells(giantLoop), []);
+
+  // Batch capture filters out any legacy Res-9/Res-8 gridIds before touching the DB
+  const res9 = h3.latLngToCell(22.5175, 88.382, 9);
+  const res10 = h3.latLngToCell(22.5175, 88.382, 10);
+  const res10b = h3.latLngToCell(22.5185, 88.382, 10);
+  const created = [];
+  const upserted = [];
+  redis.get = async () => null;
+  redis.set = async () => 'OK';
+  redis.ttl = async () => 0;
+  redis.eval = async () => 1;
+  prisma.territory = {
+    findMany: async () => [],
+    findUnique: async () => null,
+    createMany: async ({ data }) => { created.push(...data.map(d => d.gridId)); return { count: data.length }; },
+    upsert: async ({ create }) => { upserted.push(create.gridId); return { id: 't-single', ...create }; },
+  };
+  prisma.territoryBattle = { findMany: async () => [], updateMany: async () => ({ count: 0 }), createMany: async () => ({ count: 0 }) };
+  prisma.user = {
+    findUnique: async () => ({ id: 'me', xp: 0, level: 1, territoryCount: 0, totalDistance: 0, streak: 0 }),
+    update: async () => ({ id: 'me', xp: 40, level: 1 }),
+  };
+  prisma.activity = { create: async () => ({}) };
+  prisma.badge = { findMany: async () => [] };
+  prisma.userBadge = { findMany: async () => [] };
+  prisma.run = { aggregate: async () => ({ _max: { distance: 0, averageSpeed: 0 } }), findMany: async () => [] };
+  prisma.$transaction = async callback => callback({
+    $queryRaw: async () => [],
+    $executeRaw: async () => 1,
+    territory: prisma.territory,
+    territoryBattle: prisma.territoryBattle,
+    user: prisma.user,
+  });
+
+  // 1) Multi-cell batch path strips Res-9 and keeps only Res-10 cells
+  const batch = await service.captureTerritoryBatch('me', [res9, res10, res10b]);
+  assert.deepEqual(created, [res10, res10b]);
+  assert.deepEqual(batch.capturedGridIds, [res10, res10b]);
+
+  // 2) Single-cell fast path strips Res-9 and stores only the Res-10 cell
+  const single = await service.captureTerritoryBatch('me', [res9, res10]);
+  assert.deepEqual(upserted, [res10]);
+  assert.deepEqual(single.capturedGridIds, [res10]);
+
+  // 3) Pure Res-9 input is completely ignored
+  const rejectedOnly = await service.captureTerritoryBatch('me', [res9]);
+  assert.equal(rejectedOnly.captured, false);
+  assert.deepEqual(rejectedOnly.capturedGridIds, []);
+});

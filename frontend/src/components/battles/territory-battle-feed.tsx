@@ -19,6 +19,7 @@ import { territoryService, TerritoryBattleItem } from '@/services/territory.api'
 import { useUserStore } from '@/store/useUserStore';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useSocket } from '@/hooks/useSocket';
+import { buildPlayerColorMap, SELF_HEX_COLOR } from '@/lib/player-colors';
 
 interface TerritoryBattleFeedProps {
   compact?: boolean;
@@ -222,10 +223,20 @@ export function TerritoryBattleFeed({ compact = false, limit = 25 }: TerritoryBa
           </div>
         ) : (
           <div className="space-y-2.5">
-            {battles.map((b) => {
-              const isUserVictim = b.defender?.id === currentUser?.id;
-              const isUserAttacker = b.attacker.id === currentUser?.id;
-              const isReclaimable = b.action === 'STOLEN' && isUserVictim && b.bountyActive;
+            {(() => {
+              const rivalIds = battles.flatMap((item) => [
+                ...(item.attacker.id !== currentUser?.id ? [item.attacker.id] : []),
+                ...(item.defender && item.defender.id !== currentUser?.id ? [item.defender.id] : []),
+              ]);
+              const rivalColors = buildPlayerColorMap(rivalIds);
+
+              return battles.map((b) => {
+                const isUserVictim = b.defender?.id === currentUser?.id;
+                const isUserAttacker = b.attacker.id === currentUser?.id;
+                const isReclaimable = b.action === 'STOLEN' && isUserVictim && b.bountyActive;
+                const attackerColor = isUserAttacker
+                  ? SELF_HEX_COLOR
+                  : rivalColors.get(b.attacker.id) ?? '#a855f7';
 
               const iconBoxClass =
                 isReclaimable
@@ -308,11 +319,13 @@ export function TerritoryBattleFeed({ compact = false, limit = 25 }: TerritoryBa
                           {b.gridId.slice(0, 10)}…
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            b.action === 'RECLAIMED'
-                              ? 'bg-amber-500/15 text-amber-300'
-                              : 'bg-[#2dd4bf]/10 text-[#2dd4bf]'
-                          }`}
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                          style={{
+                            backgroundColor: isReclaimable
+                              ? 'rgba(244, 63, 94, 0.16)'
+                              : `${attackerColor}22`,
+                            color: isReclaimable ? '#fda4af' : attackerColor,
+                          }}
                         >
                           +{b.xpAwarded} XP
                         </span>
@@ -347,7 +360,8 @@ export function TerritoryBattleFeed({ compact = false, limit = 25 }: TerritoryBa
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
         )}
       </CardContent>

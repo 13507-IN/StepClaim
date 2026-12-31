@@ -14,10 +14,11 @@ import {
 } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { cellToBoundary, cellToLatLng } from 'h3-js';
+import { cellToBoundary, cellToLatLng, getResolution, isValidCell } from 'h3-js';
 import { LocateFixed, Layers, Swords, ChevronUp, ChevronDown } from 'lucide-react';
 import { calculateDistance } from '@/lib/utils';
 import { MapUpdater } from './map-updater';
+import { buildPlayerColorMap, SELF_HEX_COLOR } from '@/lib/player-colors';
 
 export interface BountyTerritory {
   gridId: string;
@@ -48,25 +49,6 @@ export interface LeafletMapProps {
   trackColor?: string;
   accuracy?: number;
   fitRouteBounds?: boolean;
-}
-
-const SELF_COLOR = '#2dd4bf';
-const RIVAL_COLORS = [
-  '#fb7185', // Coral rose
-  '#f97316', // Battle orange
-  '#a855f7', // Violet
-  '#eab308', // Gold
-  '#38bdf8', // Sky
-  '#ec4899', // Magenta
-];
-
-function getOwnerColor(ownerId: string, isMine: boolean): string {
-  if (isMine) return SELF_COLOR;
-  let hash = 0;
-  for (let i = 0; i < ownerId.length; i++) {
-    hash = (hash * 31 + ownerId.charCodeAt(i)) | 0;
-  }
-  return RIVAL_COLORS[Math.abs(hash) % RIVAL_COLORS.length];
 }
 
 function MapViewportBridge({
@@ -222,39 +204,58 @@ export default function LeafletMap({
 
   // Merge global territories + personal territories into a single deduplicated list
   const mergedTerritories = useMemo(() => {
-    const byGrid = new Map<
-      string,
-      { gridId: string; ownerId: string; username: string; isMine: boolean; color: string }
-    >();
+    const rawItems: Array<{
+      gridId: string;
+      ownerKey: string;
+      ownerId: string;
+      username: string;
+      isMine: boolean;
+    }> = [];
+    const seenGrids = new Set<string>();
+    const rivalKeys = new Set<string>();
 
     for (const t of mapTerritories) {
-      if (!t.gridId || bountyGridSet.has(t.gridId)) continue;
+      if (!t.gridId || !isValidCell(t.gridId) || getResolution(t.gridId) !== 10 || bountyGridSet.has(t.gridId) || seenGrids.has(t.gridId)) continue;
+      seenGrids.add(t.gridId);
       const isMine =
         (Boolean(currentUserId) && t.ownerId === currentUserId) ||
         (!currentUserId && Boolean(username) && t.owner?.username === username);
       const ownerLabel = isMine ? username || 'You' : t.owner?.username || 'Rival';
-      byGrid.set(t.gridId, {
+      const ownerKey = t.ownerId || t.owner?.id || ownerLabel;
+      if (!isMine) rivalKeys.add(ownerKey);
+      rawItems.push({
         gridId: t.gridId,
-        ownerId: t.ownerId,
+        ownerKey,
+        ownerId: t.ownerId || ownerKey,
         username: ownerLabel,
         isMine,
-        color: getOwnerColor(t.ownerId, isMine),
       });
     }
 
     const selfOwnerId = currentUserId || 'self';
     for (const gridId of capturedTerritories) {
-      if (!gridId || bountyGridSet.has(gridId) || byGrid.has(gridId)) continue;
-      byGrid.set(gridId, {
+      if (!gridId || !isValidCell(gridId) || getResolution(gridId) !== 10 || bountyGridSet.has(gridId) || seenGrids.has(gridId)) continue;
+      seenGrids.add(gridId);
+      rawItems.push({
         gridId,
+        ownerKey: selfOwnerId,
         ownerId: selfOwnerId,
         username: username || 'You',
         isMine: true,
-        color: SELF_COLOR,
       });
     }
 
-    return Array.from(byGrid.values());
+    const rivalColorMap = buildPlayerColorMap(rivalKeys);
+
+    return rawItems.map((item) => ({
+      gridId: item.gridId,
+      ownerId: item.ownerId,
+      username: item.username,
+      isMine: item.isMine,
+      color: item.isMine
+        ? SELF_HEX_COLOR
+        : rivalColorMap.get(item.ownerKey) ?? SELF_HEX_COLOR,
+    }));
   }, [mapTerritories, capturedTerritories, currentUserId, username, bountyGridSet]);
 
   // Group territories by owner & ~10km spatial bucket so zoomed-out views display clickable player beacons
@@ -424,6 +425,7 @@ export default function LeafletMap({
         {/* Stolen home hexes (2x XP Reclaim Bounties) */}
         {bountyTerritories.map((bounty) => {
           try {
+            if (!isValidCell(bounty.gridId) || getResolution(bounty.gridId) !== 10) return null;
             const boundary = cellToBoundary(bounty.gridId);
             return (
               <Polygon
@@ -581,6 +583,19 @@ export default function LeafletMap({
               You: {myHexCount}
               {rivalClusters.length > 0 ? ` • Rivals: ${rivalHexCount}` : ''}
             </span>
+            {rivalClusters.length > 0 && (
+              <span className="flex items-center -space-x-1 pl-0.5" aria-hidden="true">
+                {Array.from(new Map(rivalClusters.map((c) => [c.ownerId, c.color])).values())
+                  .slice(0, 4)
+                  .map((color) => (
+                    <span
+                      key={color}
+                      className="w-2.5 h-2.5 rounded-full border border-black"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+              </span>
+            )}
             {showPlayersPanel ? (
               <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
             ) : (

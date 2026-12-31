@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteHeader } from '@/components/layout/site-header';
 import {
@@ -10,6 +11,72 @@ import {
   Swords,
 } from 'lucide-react';
 import { SiteFooter } from '@/components/layout/footer';
+import { JsonLd } from '@/components/seo/json-ld';
+import { createPageMetadata, SITE_URL } from '@/lib/seo';
+
+export const metadata: Metadata = createPageMetadata({
+  title: 'About — H3 Hex Turf & Strict GPS Gameplay',
+  description:
+    'Learn how StepClaim turns walking, running, and cycling into fair real-world territory battles using Uber H3 resolution-10 grids, 2D Kalman GPS smoothing, 2x XP bounties, and animated Capture Replays.',
+  path: '/about',
+  keywords: [
+    'About StepClaim',
+    'Uber H3 resolution 10',
+    '2D Kalman GPS filter',
+    'fitness territory conquest',
+  ],
+});
+
+const aboutStructuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'AboutPage',
+      '@id': `${SITE_URL}/about#webpage`,
+      url: `${SITE_URL}/about`,
+      name: 'About StepClaim',
+      description:
+        'How StepClaim maps runs, walks, and rides onto Uber H3 resolution-10 territory grids.',
+      isPartOf: { '@id': `${SITE_URL}/#website` },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
+        { '@type': 'ListItem', position: 2, name: 'About', item: `${SITE_URL}/about` },
+      ],
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'How big is a StepClaim territory hex?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'StepClaim uses Uber H3 Resolution-10 hexagonal cells with ~76 meter edges (~15,048 square meters per cell), snapping streets, parks, and trails into a clean shared grid.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How does StepClaim keep GPS tracking fair?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'StepClaim uses strict Precise Location gating, a 2D Kalman GPS smoother, and velocity checks so real footsteps, runs, and rides stay accurate and protected against spoofing.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'What happens when another player steals my hex?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'StepClaim sends a Web Push battle alert and activates a 2x XP Reclaim Bounty so you earn double XP when you win your territory back.',
+          },
+        },
+      ],
+    },
+  ],
+};
 
 export default function AboutPage() {
   const pillars = [
@@ -37,6 +104,7 @@ export default function AboutPage() {
 
   return (
     <div className="public-page min-h-svh flex flex-col">
+      <JsonLd data={aboutStructuredData} />
       <SiteHeader />
 
       <main id="main-content" tabIndex={-1} className="site-wrap flex-1 py-10 sm:py-16 space-y-14">

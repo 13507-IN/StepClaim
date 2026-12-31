@@ -1,8 +1,16 @@
-'use client';
-
-import { RefreshCw, WifiOff } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import type { Metadata } from 'next';
+import { WifiOff } from 'lucide-react';
 import { StepClaimMark } from '@/components/brand/stepclaim-logo';
+import { OfflineRetryButton } from '@/app/offline/offline-retry-button';
+import { createPageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = createPageMetadata({
+  title: 'Offline',
+  description: 'StepClaim requires an internet connection to sync GPS coordinates and claim territories.',
+  path: '/offline',
+  noIndex: true,
+  noFollow: true,
+});
 
 export default function OfflinePage() {
   return (
@@ -21,13 +29,7 @@ export default function OfflinePage() {
           </p>
         </div>
 
-        <Button
-          onClick={() => window.location.reload()}
-          className="w-full bg-[var(--color-primary)] text-[#071011] font-bold hover:opacity-90"
-        >
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Retry Connection
-        </Button>
+        <OfflineRetryButton />
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteHeader } from '@/components/layout/site-header';
 import {
@@ -12,6 +13,49 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { SiteFooter, GitHubIcon } from '@/components/layout/footer';
+import { JsonLd } from '@/components/seo/json-ld';
+import { createPageMetadata, SITE_URL } from '@/lib/seo';
+
+export const metadata: Metadata = createPageMetadata({
+  title: 'Rishiraj — Developer & Architecture',
+  description:
+    'Meet Rishiraj, the creator of StepClaim, and explore the full-stack architecture powering Uber H3 spatial indexing, real-time Socket.IO battles, PostGIS, Redis, and Next.js PWA.',
+  path: '/developer',
+  type: 'profile',
+  keywords: [
+    'Rishiraj',
+    'StepClaim developer',
+    'Next.js PostGIS Uber H3 architecture',
+    'Fastify Socket.IO geospatial app',
+  ],
+});
+
+const developerStructuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'ProfilePage',
+      '@id': `${SITE_URL}/developer#webpage`,
+      url: `${SITE_URL}/developer`,
+      name: 'Rishiraj — Developer & Architecture | StepClaim',
+      mainEntity: {
+        '@type': 'Person',
+        name: 'Rishiraj',
+        url: `${SITE_URL}/developer`,
+        email: 'rishirajnatj@gmail.com',
+        sameAs: ['https://github.com/13507-IN'],
+        jobTitle: 'Creator & Full-Stack Developer',
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
+        { '@type': 'ListItem', position: 2, name: 'Developer', item: `${SITE_URL}/developer` },
+      ],
+    },
+  ],
+};
 
 export default function DeveloperPage() {
   const stack = [
@@ -39,6 +83,7 @@ export default function DeveloperPage() {
 
   return (
     <div className="public-page min-h-svh flex flex-col">
+      <JsonLd data={developerStructuredData} />
       <SiteHeader />
 
       <main id="main-content" tabIndex={-1} className="site-wrap flex-1 py-10 sm:py-16 space-y-12">

@@ -14,7 +14,7 @@ import { LandingShowcase } from './landing-showcase';
 import { TerritoryShader } from './territory-shader';
 import './landing.css';
 
-// Pointy-top cells projected onto the road. Each waypoint is one cell apart.
+// Project the cells onto the ground independently of the runner’s path.
 const route = [
   [40, 426], [100, 363], [220, 363], [280, 300], [400, 300],
   [460, 237], [580, 237], [640, 174], [760, 174],
@@ -38,10 +38,11 @@ function CaptureTrail() {
           <use href="#road-hex" x={x} y={y} key={x} className="road-cell"
             style={{ animationDelay: `${450 + index * 280}ms` }} />
         ))}
-        <polyline points={route.join(' ')} pathLength="1" className="road-line" />
-        {route.slice(1, -1).map(([x, y], index) => (
+        <path className="road-line" pathLength="1"
+          d="M40 426 C87 323 170 391 238 345 S290 277 378 296 S433 221 521 232 S602 214 652 186 S717 185 760 174" />
+        {[[238, 345], [378, 296], [521, 232], [652, 186]].map(([x, y], index) => (
           <circle key={x} cx={x} cy={y} r="5" className="road-stop"
-            style={{ animationDelay: `${730 + index * 280}ms` }} />
+            style={{ animationDelay: `${1040 + index * 410}ms` }} />
         ))}
         <g transform="translate(760 174)" className="road-finish">
           <circle r="22" className="road-ring" />

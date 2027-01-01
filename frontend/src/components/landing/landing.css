@@ -119,7 +119,7 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
 }
 .capture-trail > svg { width: 100%; display: block; }
 .road-grid { mask-image: radial-gradient(ellipse at 64% 92%, black 12%, transparent 74%); }
-.road-cell, .city-cell {
+.road-cell {
   fill: currentColor;
   fill-opacity: .24;
   stroke: currentColor;
@@ -127,7 +127,7 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
   stroke-width: 1.3;
 }
 .road-cell:last-of-type { fill-opacity: .52; }
-.road-line, .city-route {
+.road-line {
   stroke: currentColor;
   stroke-width: 3.5;
   stroke-linejoin: round;
@@ -238,38 +238,83 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
 }
 .map-link svg { transition: transform .25s; }
 .map-link:hover svg { transform: translateX(5px); }
-.loop-preview { position: relative; isolation: isolate; aspect-ratio: 1; border-radius: 24px; overflow: hidden; }
-.loop-preview img, .activity-options img { object-fit: cover; }
-.loop-preview img { filter: brightness(.57); }
-.loop-animation { position: relative; color: var(--site-accent); }
-.loop-animation svg { width: 100%; display: block; }
-.city-cell { fill-opacity: .36; }
-.inside-cell { fill-opacity: .53; }
-.city-route { stroke: white; stroke-width: 4; }
-.rival-cell { fill: currentColor; stroke: currentColor; }
-.loop-result, .loop-replay {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.activity-options img { object-fit: cover; }
+.loop-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: #f2f1ed;
   border-radius: 24px;
-  background: #0c1211ec;
-  padding: 11px 18px;
-  font-size: .875rem;
+  container-type: inline-size;
+  --map-inset: clamp(10px, 3.6cqi, 26px);
+}
+.loop-animation { position: absolute; inset: 0; width: 100%; height: 100%; }
+.loop-cells { fill-opacity: .29; stroke: #0d9889; stroke-opacity: .82; stroke-width: 2.5; }
+.loop-cells .rival-cell {
+  fill: #f59e0b;
+  fill-opacity: .48;
+  stroke: #e83450;
+  stroke-width: 5;
+  stroke-dasharray: 10 8;
+}
+.loop-track {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 9;
+  filter: drop-shadow(0 0 2px #00483f) drop-shadow(0 1px 1px #00483f);
+}
+.loop-status, .loop-count, .loop-controls {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  border-radius: 24px;
+  color: white;
+  background: #101816f5;
+  box-shadow: 0 3px 14px #122c2726;
+  font-size: clamp(.75rem, 2.4cqi, .94rem);
   font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }
-.loop-result { top: 5%; left: 5%; }
-.loop-replay {
-  bottom: 5%;
-  right: 5%;
-  border: 1px solid #ffffff50;
-  min-height: 44px;
-  transition: color .25s, border-color .25s;
+.loop-status, .loop-count {
+  top: var(--map-inset);
+  padding: 9px clamp(10px, 2.4cqi, 16px);
+  gap: 7px;
 }
-.loop-replay:hover { color: var(--site-accent); border-color: currentColor; }
-.loop-result svg, .loop-replay svg { width: 16px; height: 16px; }
-.loop-replay svg { transition: transform .45s var(--ease-out); }
-.loop-replay:hover svg { transform: rotate(-120deg); }
+.loop-status { left: var(--map-inset); }
+.loop-count { right: var(--map-inset); }
+.loop-status svg, .loop-count svg { width: 16px; height: 16px; color: #5eead4; }
+.loop-count svg { fill: #2dd4bf55; }
+.loop-controls { right: var(--map-inset); bottom: var(--map-inset); }
+.loop-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  transition: background .2s, color .2s;
+}
+.loop-controls button:hover { background: #ffffff18; color: var(--site-accent); }
+.loop-controls button:focus-visible { outline-offset: -4px; }
+.loop-controls svg { width: 18px; height: 18px; transition: transform .4s var(--ease-out); }
+.loop-replay:hover svg { transform: rotate(-100deg); }
+.map-credit {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 6px 13px;
+  background: #fffc;
+  border-radius: 0 8px 0 0;
+  font-size: 11px;
+  color: #34424a;
+}
+.map-credit:hover { text-decoration: underline; }
+.loop-preview .map-credit:focus-visible { outline-color: #0e6760; outline-offset: -2px; }
+@container (max-width: 385px) {
+  .loop-status, .loop-count { padding: 7px 10px; gap: 5px; }
+  .loop-status svg, .loop-count svg { width: 14px; height: 14px; }
+  .map-credit { font-size: 10px; }
+}
 
 /* Activity comparison */
 .home-activities { background: #edf0e9; color: #101613; }
@@ -385,19 +430,13 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
   .hero-actions { animation-delay: .45s; }
   .hero-scroll { animation-delay: .65s; }
   .road-line { animation: trace 2.24s .45s linear both; }
-  .road-cell, .road-stop, .city-cell { animation: claim .5s ease-out both; }
+  .road-cell, .road-stop { animation: claim .5s ease-out both; }
   .road-finish { animation: claim .4s 2.65s both; }
   .road-ring { transform-origin: 0 0; animation: ping 1.1s 2.65s 2; }
   .reward-content { animation: rise .5s 2.64s var(--ease-out) both; }
   .capture-reward:focus-visible .reward-content { animation: none; }
   .stage-options small, .distance-control strong { animation: rise .4s var(--ease-out); }
-  .city-route { animation: trace linear both; }
-  .rival-cell { animation: reclaim 2s ease both; }
-  .loop-result { animation: rise .45s 2.35s var(--ease-out) both; }
-  [data-stage="0"] .loop-result { animation-delay: 1.2s; }
-  [data-stage="2"] :is(.city-cell,.city-route) { animation: none; }
-  [data-stage="2"] .loop-result { animation-delay: 1.6s; }
-  .loop-preview[data-visible="false"] * { animation-play-state: paused; }
+  .loop-cells polygon { animation: lock-cell .36s ease-out; }
 }
 @keyframes settle { from { scale: 1.055; } }
 @keyframes headline { from { clip-path: inset(0 -15% 100% -15%); translate: 0 38%; } to { clip-path: inset(-15%); } }
@@ -405,7 +444,7 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
 @keyframes trace { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 @keyframes claim { from { opacity: 0; } 45% { fill-opacity: .9; } }
 @keyframes ping { 0% { scale: .6; } 100% { scale: 1.9; opacity: 0; } }
-@keyframes reclaim { 0%,55% { fill: #eb7057; stroke: #ffb493; } 70% { fill: white; } }
+@keyframes lock-cell { from { fill-opacity: .85; stroke-width: 5; } }
 
 @media (max-width: 1050px) {
   .hero-intro { max-width: 37vw; }
@@ -433,7 +472,7 @@ html:has(.stepclaim-site :focus-visible) { scroll-behavior: auto; }
   .stage-options small { max-width: none; }
   .stage-options { margin-block: 24px 10px; }
   .loop-preview { width: min(100%, 600px); justify-self: center; }
-  .loop-animation { max-width: 600px; margin-inline: auto; }
+
 }
 @media (max-width: 800px) {
   .stepclaim-site .public-menu-toggle { border-radius: 50%; background: #0c12117a; border-color: #ffffff5e; }
